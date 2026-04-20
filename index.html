@@ -1,0 +1,2153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EMIS SEDGB | Enterprise Analytics Dashboard</title>
+<script>
+/* Load SheetJS with fallback — cdn.sheetjs.com is unreliable in some regions */
+(function(){
+  function loadXLSX(src,fallback){
+    var s=document.createElement('script');s.src=src;
+    s.onerror=function(){if(fallback){loadXLSX(fallback,null);}else{document.getElementById('xlsxErrBanner').style.display='block';}};
+    document.head.appendChild(s);
+  }
+  loadXLSX(
+    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+  );
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --primary:#1a56db;--primary-dark:#1e40af;--primary-light:#dbeafe;
+  --accent:#059669;--accent-light:#d1fae5;
+  --warning:#d97706;--warning-light:#fef3c7;
+  --danger:#dc2626;--danger-light:#fee2e2;
+  --surface:#fff;--surface-2:#f8fafc;--surface-3:#f1f5f9;
+  --border:#e2e8f0;--text-1:#0f172a;--text-2:#475569;--text-3:#94a3b8;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06);
+  --shadow-md:0 4px 6px -1px rgba(0,0,0,.1),0 2px 4px -1px rgba(0,0,0,.06);
+  --shadow-lg:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -2px rgba(0,0,0,.05);
+  --radius:12px;--radius-sm:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans',sans-serif;background:#f0f4f8;color:var(--text-1);min-height:100vh;font-size:14px}
+button{cursor:pointer;font-family:inherit;border:none;outline:none}
+
+/* TOPBAR */
+.topbar{background:linear-gradient(135deg,#1e3a5f 0%,#1a56db 100%);color:#fff;padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:60px;position:sticky;top:0;z-index:100;box-shadow:0 2px 12px rgba(26,86,219,.4)}
+.topbar-brand{display:flex;align-items:center;gap:12px}
+.topbar-logo{width:36px;height:36px;background:rgba(255,255,255,.15);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;letter-spacing:-.5px;border:1px solid rgba(255,255,255,.2);text-align:center;line-height:1.2}
+.topbar-title{font-size:18px;font-weight:700;letter-spacing:-.3px}
+.topbar-sub{font-size:11px;opacity:.7;margin-top:1px}
+.topbar-right{display:flex;align-items:center;gap:12px;font-size:12px}
+.live-clock{font-family:'IBM Plex Mono',monospace;font-size:12px;background:rgba(255,255,255,.1);padding:4px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.15)}
+#dataStatus{font-size:11px;opacity:.75;background:rgba(255,255,255,.1);padding:4px 10px;border-radius:6px}
+
+/* NAVTABS */
+.navtabs{background:var(--surface);border-bottom:2px solid var(--border);padding:0 24px;display:flex;gap:2px;overflow-x:auto;position:sticky;top:60px;z-index:99;box-shadow:var(--shadow-sm)}
+.navtab{padding:14px 16px;font-size:13px;font-weight:500;color:var(--text-2);border:none;background:transparent;cursor:pointer;border-bottom:3px solid transparent;transition:all .2s;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.navtab:hover{color:var(--primary)}
+.navtab.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+
+/* MAIN */
+.main{max-width:1600px;margin:0 auto;padding:20px}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* UPLOAD */
+.upload-panel{background:var(--surface);border-radius:var(--radius);border:2px dashed var(--border);padding:32px;text-align:center;margin-bottom:20px;transition:.2s}
+.upload-panel.has-data{border-style:solid;border-color:var(--accent);background:var(--accent-light);padding:14px 20px;text-align:left;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.upload-panel.dragover{border-color:var(--primary);background:var(--primary-light)}
+.upload-icon{font-size:36px;margin-bottom:10px;display:block}
+.upload-panel h3{font-size:15px;font-weight:600;margin-bottom:6px}
+.upload-panel p{color:var(--text-2);font-size:13px;margin-bottom:14px}
+.file-btn{display:inline-flex;align-items:center;gap:8px;background:var(--primary);color:#fff;padding:9px 18px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;cursor:pointer;transition:.2s;border:none}
+.file-btn:hover{background:var(--primary-dark)}
+.upload-info{font-size:13px;color:#065f46;font-weight:600;display:flex;align-items:center;gap:8px}
+#uploadSpinner{display:none;width:18px;height:18px;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* FILTER BAR */
+.filter-bar{background:var(--surface);border-radius:var(--radius);padding:14px 20px;margin-bottom:20px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;box-shadow:var(--shadow-sm)}
+.fg{display:flex;flex-direction:column;gap:4px;min-width:130px}
+.fg label{font-size:10px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px}
+.fg select,.fg input{border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:7px 10px;font-size:13px;font-family:inherit;color:var(--text-1);background:var(--surface-2);outline:none;transition:.15s}
+.fg select:focus,.fg input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(26,86,219,.1)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;transition:.2s;cursor:pointer;border:none}
+.btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{background:var(--primary-dark)}
+.btn-ghost{background:var(--surface-3);color:var(--text-1);border:1.5px solid var(--border)}.btn-ghost:hover{background:var(--border)}
+.btn-success{background:var(--accent);color:#fff}.btn-success:hover{background:#047857}
+.btn-sm{padding:5px 11px;font-size:12px}
+.btn-outline{background:transparent;border:1.5px solid currentColor;padding:5px 11px;font-size:12px}
+
+/* KPI */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px;margin-bottom:20px}
+.kpi-card{background:var(--surface);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow-sm);cursor:pointer;transition:.2s;position:relative;overflow:hidden;border:1.5px solid transparent}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.kpi-card.blue::before{background:linear-gradient(90deg,#1a56db,#3b82f6)}
+.kpi-card.green::before{background:linear-gradient(90deg,#059669,#34d399)}
+.kpi-card.orange::before{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.kpi-card.red::before{background:linear-gradient(90deg,#dc2626,#f87171)}
+.kpi-card.purple::before{background:linear-gradient(90deg,#7c3aed,#a78bfa)}
+.kpi-card.teal::before{background:linear-gradient(90deg,#0891b2,#22d3ee)}
+.kpi-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--primary-light)}
+.kpi-label{font-size:10px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.kpi-value{font-size:26px;font-weight:700;color:var(--text-1);line-height:1;font-family:'IBM Plex Mono',monospace;letter-spacing:-1px}
+.kpi-sub{font-size:11px;color:var(--text-3);margin-top:5px}
+
+/* CHARTS */
+.chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-bottom:20px}
+.chart-card{background:var(--surface);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow-sm)}
+.chart-card.wide{grid-column:1/-1}
+.chart-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;gap:8px}
+.chart-title{font-size:14px;font-weight:600;color:var(--text-1)}
+.chart-sub{font-size:11px;color:var(--text-2);margin-top:2px}
+.chart-actions{display:flex;gap:6px;flex-shrink:0}
+.chart-btn{padding:4px 10px;font-size:11px;border-radius:6px;background:var(--surface-3);border:1.5px solid var(--border);color:var(--text-2);cursor:pointer}
+.chart-btn:hover{background:var(--border)}
+.chart-wrap{position:relative;height:240px}
+.chart-wrap.tall{height:300px}
+
+/* TABLES */
+.table-card{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow-sm);overflow:hidden;margin-bottom:20px}
+.table-header{padding:14px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:2px solid var(--border)}
+.table-title{font-size:14px;font-weight:600}
+.table-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.search-input{border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:6px 12px;font-size:12px;font-family:inherit;outline:none;background:var(--surface-2);min-width:180px}
+.search-input:focus{border-color:var(--primary)}
+.table-wrap{overflow-x:auto;max-height:500px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead{position:sticky;top:0;z-index:10}
+thead th{background:#1e3a5f;color:#fff;padding:10px 14px;text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;cursor:pointer;user-select:none}
+thead th:hover{background:#2d4f7a}
+thead th.sort-asc::after{content:' ▲';font-size:9px}
+thead th.sort-desc::after{content:' ▼';font-size:9px}
+tbody tr{border-bottom:1px solid var(--border);transition:.1s}
+tbody tr:hover{background:var(--primary-light)}
+tbody td{padding:9px 14px;color:var(--text-1)}
+tfoot td{padding:9px 14px;font-weight:700;font-size:12px;background:var(--surface-3);border-top:2px solid var(--border)}
+.pagination{display:flex;gap:5px;align-items:center;padding:10px 18px;justify-content:flex-end;border-top:1px solid var(--border);flex-wrap:wrap}
+.page-btn{min-width:28px;height:28px;border-radius:6px;font-size:12px;font-weight:600;background:var(--surface-3);border:1.5px solid var(--border);cursor:pointer;transition:.15s;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.page-btn:hover,.page-btn.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.page-info{font-size:12px;color:var(--text-2);margin-right:6px}
+
+/* BADGES & BARS */
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700}
+.badge-success{background:#d1fae5;color:#065f46}
+.badge-warning{background:#fef3c7;color:#92400e}
+.badge-danger{background:#fee2e2;color:#991b1b}
+.badge-blue{background:#dbeafe;color:#1e40af}
+.badge-neutral{background:var(--surface-3);color:var(--text-2)}
+.pct-bar{display:flex;align-items:center;gap:8px}
+.pct-track{flex:1;height:6px;background:var(--surface-3);border-radius:3px;overflow:hidden;min-width:60px}
+.pct-fill{height:100%;border-radius:3px;transition:.3s}
+
+/* TRAFFIC LIGHT */
+.tl{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700}
+.tl-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+/* MODAL */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);z-index:500;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal-box{background:var(--surface);border-radius:16px;width:94%;max-width:1100px;max-height:88vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 25px 60px rgba(0,0,0,.3)}
+.modal-head{padding:16px 22px;border-bottom:2px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,#1e3a5f,#1a56db);color:#fff;flex-shrink:0}
+.modal-head h3{font-size:15px;font-weight:700;flex:1}
+.modal-close{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.3);color:#fff;width:30px;height:30px;border-radius:6px;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.modal-body{padding:20px 22px;overflow-y:auto;flex:1}
+
+/* HEATMAP */
+.heatmap-wrap{overflow-x:auto}
+.hm-table{border-collapse:collapse;font-size:12px;min-width:400px}
+.hm-table th{padding:8px 12px;font-size:10px;font-weight:700;text-transform:uppercase;background:#1e3a5f;color:#fff;white-space:nowrap}
+.hm-table td{padding:8px 12px;text-align:center;font-weight:600;border:1px solid rgba(255,255,255,.4);cursor:pointer;transition:.15s;white-space:nowrap}
+.hm-table td:hover{opacity:.75;outline:2px solid #fff}
+
+/* SECTION TITLE */
+.section-title{font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.8px;margin:22px 0 12px;display:flex;align-items:center;gap:8px}
+.section-title::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* EMPTY STATE */
+.empty-state{text-align:center;padding:60px 20px;color:var(--text-2)}
+.empty-state .eicon{font-size:48px;margin-bottom:14px;display:block;opacity:.4}
+.empty-state h3{font-size:16px;font-weight:600;margin-bottom:6px;color:var(--text-1)}
+
+/* SUMMARY BANNER */
+.summary-banner{background:linear-gradient(135deg,#1e3a5f 0%,#1a56db 60%,#0891b2 100%);color:#fff;border-radius:var(--radius);padding:18px 22px;margin-bottom:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px}
+.banner-stat{text-align:center}
+.banner-val{font-size:24px;font-weight:700;font-family:'IBM Plex Mono',monospace;letter-spacing:-1px}
+.banner-label{font-size:10px;opacity:.75;text-transform:uppercase;letter-spacing:.5px;margin-top:3px;font-weight:600}
+
+/* TREND */
+.trend-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:14px}
+.trend-stat{background:var(--surface-2);border-radius:var(--radius-sm);padding:14px;border:1.5px solid var(--border);text-align:center}
+.trend-stat-val{font-size:20px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--primary)}
+.trend-stat-label{font-size:10px;color:var(--text-2);margin-top:4px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+
+/* EXPLORER */
+.explorer-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:12px}
+.explorer-card{background:var(--surface);border-radius:var(--radius-sm);padding:14px 16px;border:1.5px solid var(--border);transition:.2s;cursor:pointer}
+.explorer-card:hover{border-color:var(--primary);transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.explorer-name{font-size:12px;font-weight:700;color:var(--text-1);margin-bottom:6px;line-height:1.3}
+.explorer-meta{display:flex;gap:10px;font-size:11px;color:var(--text-2)}
+.explorer-bar{margin-top:8px;height:5px;background:var(--surface-3);border-radius:3px;overflow:hidden}
+.explorer-bar-fill{height:100%;border-radius:3px}
+
+/* REPORT SECTION CARDS */
+.report-section{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow-sm);margin-bottom:20px;overflow:hidden}
+.report-section-head{background:linear-gradient(90deg,#1e3a5f,#1a56db);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.report-section-head h3{font-size:14px;font-weight:700}
+.report-section-body{padding:18px 20px}
+.report-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.rg{display:flex;flex-direction:column;gap:4px}
+.rg label{font-size:10px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.4px}
+.rg select{border:1.5px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;font-family:inherit;background:var(--surface-2);outline:none;min-width:140px}
+.rg select:focus{border-color:var(--primary)}
+.export-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.export-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border-radius:var(--radius-sm);font-size:12px;font-weight:700;cursor:pointer;border:none;transition:.2s}
+.export-btn.jpg{background:#7c3aed;color:#fff}.export-btn.jpg:hover{background:#6d28d9}
+.export-btn.pdf{background:#dc2626;color:#fff}.export-btn.pdf:hover{background:#b91c1c}
+.export-btn.csv{background:#059669;color:#fff}.export-btn.csv:hover{background:#047857}
+.export-btn.xl{background:#1a56db;color:#fff}.export-btn.xl:hover{background:#1e40af}
+
+/* LETTERHEAD PREVIEW */
+.letterhead{background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.lh-header{background:linear-gradient(135deg,#1e3a5f 0%,#1a56db 100%);color:#fff;padding:20px 28px;display:flex;align-items:center;gap:20px}
+.lh-emblem{width:60px;height:60px;background:rgba(255,255,255,.15);border-radius:50%;border:2px solid rgba(255,255,255,.4);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:10px;font-weight:700;text-align:center;line-height:1.3}
+.lh-title{flex:1}
+.lh-title h2{font-size:16px;font-weight:700;letter-spacing:.3px}
+.lh-title p{font-size:11px;opacity:.8;margin-top:2px}
+.lh-meta{background:#f8fafc;border-bottom:2px solid var(--border);padding:12px 28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;font-size:12px}
+.lh-meta-item{display:flex;gap:6px}
+.lh-meta-key{font-weight:700;color:var(--text-2);min-width:110px}
+.lh-meta-val{color:var(--text-1)}
+.lh-body{padding:0}
+.lh-footer{background:#1e3a5f;color:rgba(255,255,255,.7);padding:8px 28px;font-size:11px;display:flex;justify-content:space-between;align-items:center}
+
+/* ANIMATIONS */
+
+/* District table row hover drill-down effect */
+.dist-row:hover{background:#dbeafe !important;}
+.dist-row:hover td:first-child::before{content:'🔍 ';font-size:11px;}
+@keyframes fadeInUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeInUp .3s ease both}
+
+/* RESPONSIVE */
+@media(max-width:768px){
+  .chart-grid{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:repeat(2,1fr)}
+  .main{padding:12px}
+  .topbar-sub,.topbar-right #dataStatus{display:none}
+}
+@media(max-width:480px){.kpi-grid{grid-template-columns:1fr}.kpi-value{font-size:22px}}
+</style>
+</head>
+<body>
+<div id="xlsxErrBanner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#dc2626;color:#fff;padding:10px 20px;text-align:center;font-size:13px;font-weight:600">⚠️ Excel library failed to load from all sources. Check your internet connection and refresh the page.</div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="topbar-brand">
+    <div class="topbar-logo">EMIS<br>SEDGB</div>
+    <div>
+      <div class="topbar-title">EMIS SEDGB</div>
+      <div class="topbar-sub">School Education Department — Gilgit-Baltistan</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div id="dataStatus">No data loaded</div>
+    <div class="live-clock" id="liveClock"></div>
+  </div>
+</div>
+
+<!-- NAV TABS -->
+<div class="navtabs">
+  <button class="navtab active" data-tab="overview">📊 Overview</button>
+  <button class="navtab" data-tab="districts">🗺️ Districts</button>
+  <button class="navtab" data-tab="explorer">🏫 Office Explorer</button>
+  <button class="navtab" data-tab="trends">📈 Trends</button>
+  <button class="navtab" data-tab="heatmap">🌡️ Heatmap</button>
+  <button class="navtab" data-tab="reports">📋 Reports & Export</button>
+</div>
+
+<div class="main">
+
+<!-- UPLOAD PANEL -->
+<div class="upload-panel" id="uploadPanel" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleDrop(event)">
+  <span class="upload-icon">📂</span>
+  <h3>Upload Excel Workbook</h3>
+  <p>Name each sheet with a date format like <strong>16-04-2026</strong>. Upload multiple sheets for weekly/monthly trend analysis.</p>
+  <label class="file-btn" for="excelUpload">
+    <span id="uploadBtnIcon">📎</span>
+    <span id="uploadBtnText">Choose Excel File (.xlsx)</span>
+    <div id="uploadSpinner"></div>
+  </label>
+  <input type="file" id="excelUpload" accept=".xlsx,.xls" style="display:none">
+</div>
+<!-- Upload status row — always in DOM, updated safely without innerHTML rebuild -->
+<div id="uploadStatusRow" style="display:none;background:#f0fdf4;border:1.5px solid #059669;border-radius:12px;padding:12px 20px;margin-bottom:20px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+  <div id="uploadStatusText" style="font-size:13px;color:#065f46;font-weight:600"></div>
+  <label class="file-btn" for="excelUpload" style="font-size:12px;padding:7px 14px">📎 Change File</label>
+</div>
+
+<!-- FILTER BAR -->
+<div class="filter-bar" id="filterBar" style="display:none">
+  <div class="fg">
+    <label>📅 Date</label>
+    <select id="dateSelect"><option value="all">All Dates</option></select>
+  </div>
+  <div class="fg">
+    <label>📅 From</label>
+    <select id="dateFrom"><option value="">-- Start --</option></select>
+  </div>
+  <div class="fg">
+    <label>📅 To</label>
+    <select id="dateTo"><option value="">-- End --</option></select>
+  </div>
+  <div class="fg">
+    <label>🗺️ District</label>
+    <select id="districtFilter"><option value="all">All Districts</option></select>
+  </div>
+  <div class="fg">
+    <label>🏫 Type</label>
+    <select id="typeFilter">
+      <option value="all">Both</option>
+      <option value="school">Schools Only</option>
+      <option value="office">Offices Only</option>
+    </select>
+  </div>
+  <div class="fg">
+    <label>🔍 Search</label>
+    <input id="globalSearch" placeholder="Institution name..." style="min-width:160px" oninput="debounceFilter()">
+  </div>
+  <div style="display:flex;gap:8px;align-self:flex-end">
+    <button class="btn btn-primary" onclick="applyFilters()">Apply</button>
+    <button class="btn btn-ghost" onclick="resetFilters()">Reset</button>
+  </div>
+</div>
+
+<!-- ══ TAB: OVERVIEW ══ -->
+<div class="tab-panel active" id="tab-overview">
+  <div id="ovEmpty" class="empty-state"><span class="eicon">📊</span><h3>No Data Loaded</h3><p>Upload an Excel workbook above to begin.</p></div>
+  <div id="ovContent" style="display:none">
+    <div class="summary-banner fade-in" id="summaryBanner">
+      <div class="banner-stat"><div class="banner-val" id="b-inst">—</div><div class="banner-label">Institutions</div></div>
+      <div class="banner-stat"><div class="banner-val" id="b-emp">—</div><div class="banner-label">Total Employees</div></div>
+      <div class="banner-stat"><div class="banner-val" id="b-pre">—</div><div class="banner-label">Present</div></div>
+      <div class="banner-stat"><div class="banner-val" id="b-abs">—</div><div class="banner-label">Absent</div></div>
+      <div class="banner-stat"><div class="banner-val" id="b-lv">—</div><div class="banner-label">On Leave</div></div>
+      <div class="banner-stat"><div class="banner-val" id="b-pct">—</div><div class="banner-label">Attendance %</div></div>
+      <div class="banner-stat"><div class="banner-val" id="b-dates">—</div><div class="banner-label">Dates Loaded</div></div>
+    </div>
+    <div class="section-title">Key Performance Indicators</div>
+    <div class="kpi-grid" id="kpiGrid"></div>
+    <div class="section-title">Attendance by District</div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <div><div class="chart-title">District Attendance Rate</div><div class="chart-sub">Click bar to drill down</div></div>
+          <div class="chart-actions"><button class="chart-btn" onclick="exportChartImg('chartDistrict','District_Attendance')">⬇ PNG</button></div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartDistrict"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <div><div class="chart-title">Status Distribution</div><div class="chart-sub">Present / Absent / Leave / Holiday</div></div>
+          <div class="chart-actions"><button class="chart-btn" onclick="exportChartImg('chartDonut','Status_Distribution')">⬇ PNG</button></div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartDonut"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <div><div class="chart-title" id="topChartTitle">Top 15 Institutions</div><div class="chart-sub">Click to drill down</div></div>
+          <div class="chart-actions">
+            <button class="chart-btn" onclick="toggleTopBottom()">Toggle Best/Worst</button>
+            <button class="chart-btn" onclick="exportChartImg('chartTop','Top_Institutions')">⬇ PNG</button>
+          </div>
+        </div>
+        <div class="chart-wrap tall"><canvas id="chartTop"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <div><div class="chart-title">Employees by District</div><div class="chart-sub">Total headcount per district</div></div>
+          <div class="chart-actions"><button class="chart-btn" onclick="exportChartImg('chartEmp','Employee_Distribution')">⬇ PNG</button></div>
+        </div>
+        <div class="chart-wrap tall"><canvas id="chartEmp"></canvas></div>
+      </div>
+    </div>
+    <div class="section-title">Detailed Institution Table</div>
+    <div class="table-card">
+      <div class="table-header">
+        <div class="table-title">All Institutions</div>
+        <div class="table-controls">
+          <input class="search-input" id="tableSearch" placeholder="🔍 Filter..." oninput="filterMainTable()">
+          <select id="tablePageSize" onchange="changePageSize()" style="border:1.5px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit;background:var(--surface-2)">
+            <option value="25">25/page</option><option value="50">50/page</option><option value="100">100/page</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap"><table id="mainTable"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+      <div class="pagination" id="mainPagination"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TAB: DISTRICTS ══ -->
+<div class="tab-panel" id="tab-districts">
+  <div id="distEmpty" class="empty-state"><span class="eicon">🗺️</span><h3>No Data</h3><p>Upload data first.</p></div>
+  <div id="distContent" style="display:none">
+    <div class="chart-grid">
+      <div class="chart-card wide">
+        <div class="chart-header">
+          <div><div class="chart-title">District Comparison — All Metrics</div><div class="chart-sub">Total · Present · Absent · Leave per district</div></div>
+          <div class="chart-actions"><button class="chart-btn" onclick="exportChartImg('chartDistrictBar','District_Comparison')">⬇ PNG</button></div>
+        </div>
+        <div class="chart-wrap tall"><canvas id="chartDistrictBar"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card wide">
+        <div class="chart-header">
+          <div><div class="chart-title">Presence Rate by District</div><div class="chart-sub">Sorted best → worst · Red dashed line = 80% target</div></div>
+          <div class="chart-actions"><button class="chart-btn" onclick="exportChartImg('chartPresenceBar','Presence_Rate')">⬇ PNG</button></div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartPresenceBar"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card wide">
+        <div class="chart-header">
+          <div><div class="chart-title">Absence Rate by District</div><div class="chart-sub">Higher is worse — color coded red/orange/green</div></div>
+          <div class="chart-actions"><button class="chart-btn" onclick="exportChartImg('chartAbsence','Absence_Rate')">⬇ PNG</button></div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartAbsence"></canvas></div>
+      </div>
+    </div>
+    <div class="section-title" style="display:flex;align-items:center;gap:8px">
+      District Summary Table
+      <div style="display:flex;gap:6px;margin-left:auto">
+        <button onclick="distTableExport('jpg')" style="padding:4px 10px;font-size:11px;border-radius:6px;background:#7c3aed;color:#fff;border:none;cursor:pointer;font-weight:600">📷 JPG</button>
+        <button onclick="distTableExport('pdf')" style="padding:4px 10px;font-size:11px;border-radius:6px;background:#dc2626;color:#fff;border:none;cursor:pointer;font-weight:600">📄 PDF</button>
+        <button onclick="distTableExport('csv')" style="padding:4px 10px;font-size:11px;border-radius:6px;background:#059669;color:#fff;border:none;cursor:pointer;font-weight:600">📊 CSV</button>
+        <button onclick="distTableExport('xlsx')" style="padding:4px 10px;font-size:11px;border-radius:6px;background:#1a56db;color:#fff;border:none;cursor:pointer;font-weight:600">📗 Excel</button>
+      </div>
+    </div>
+    <div class="table-card" id="districtTableCard">
+      <div class="table-header">
+        <div class="table-title">District Summary — hover a row, click to drill down</div>
+      </div>
+      <div class="table-wrap"><table id="districtTable"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TAB: OFFICE EXPLORER ══ -->
+<div class="tab-panel" id="tab-explorer">
+  <div id="expEmpty" class="empty-state"><span class="eicon">🏫</span><h3>No Data</h3><p>Upload data first.</p></div>
+  <div id="expContent" style="display:none">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;align-items:flex-end">
+      <div class="fg"><label>District</label><select id="explorerDistrict" onchange="renderExplorer()"><option value="all">All Districts</option></select></div>
+      <div class="fg"><label>Type</label><select id="explorerType" onchange="renderExplorer()"><option value="all">Both</option><option value="school">Schools</option><option value="office">Offices</option></select></div>
+      <div class="fg"><label>Sort</label><select id="explorerSort" onchange="renderExplorer()"><option value="pct_desc">Attendance % ↓</option><option value="pct_asc">Attendance % ↑</option><option value="absent_desc">Absent ↓</option><option value="name_asc">Name A→Z</option></select></div>
+      <div class="fg"><label>Search</label><input class="search-input" id="explorerSearch" placeholder="Institution..." oninput="renderExplorer()" style="min-width:190px"></div>
+    </div>
+    <div id="explorerGrid" class="explorer-grid"></div>
+  </div>
+</div>
+
+<!-- ══ TAB: TRENDS ══ -->
+<div class="tab-panel" id="tab-trends">
+  <div id="trendEmpty" class="empty-state"><span class="eicon">📈</span><h3>Upload Multiple Date Sheets</h3><p>Load an Excel workbook with multiple date-named sheets (e.g., 16-04-2026, 17-04-2026) to unlock trend analysis.</p></div>
+  <div id="trendContent" style="display:none">
+    <div class="filter-bar" style="margin-bottom:14px">
+      <div class="fg"><label>Group By</label><select id="trendGroup" onchange="renderTrends()"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></div>
+      <div class="fg"><label>District</label><select id="trendDistrict" onchange="renderTrends()"><option value="all">All Districts</option></select></div>
+    </div>
+    <div class="trend-stats" id="trendStats"></div>
+    <div class="chart-grid" style="margin-top:16px">
+      <div class="chart-card wide">
+        <div class="chart-header">
+          <div><div class="chart-title">Attendance Rate Over Time</div><div class="chart-sub">With 80% target benchmark</div></div>
+          <div class="chart-actions"><button class="chart-btn" onclick="exportChartImg('chartTrend','Attendance_Trend')">⬇ PNG</button></div>
+        </div>
+        <div class="chart-wrap tall"><canvas id="chartTrend"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header"><div><div class="chart-title">Present vs Absent Over Time</div></div></div>
+        <div class="chart-wrap"><canvas id="chartTrendStack"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div><div class="chart-title">District Trend Comparison</div></div></div>
+        <div class="chart-wrap"><canvas id="chartDistrictTrend"></canvas></div>
+      </div>
+    </div>
+    <div class="table-card">
+      <div class="table-header"><div class="table-title">Period Summary</div></div>
+      <div class="table-wrap"><table id="trendTable"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TAB: HEATMAP ══ -->
+<div class="tab-panel" id="tab-heatmap">
+  <div id="hmEmpty" class="empty-state"><span class="eicon">🌡️</span><h3>No Data</h3><p>Upload data first.</p></div>
+  <div id="hmContent" style="display:none">
+    <div class="chart-card">
+      <div class="chart-header">
+        <div><div class="chart-title">District × Date Heatmap</div><div class="chart-sub">Click any cell for details</div></div>
+        <div class="chart-actions">
+          <select id="heatmapMetric" onchange="renderHeatmap()" style="border:1.5px solid var(--border);border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit">
+            <option value="pct">Attendance %</option>
+            <option value="absent">Absent Count</option>
+            <option value="present">Present Count</option>
+          </select>
+        </div>
+      </div>
+      <div class="heatmap-wrap"><table class="hm-table" id="heatmapTable"></table></div>
+      <div id="hmLegend" style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11px;color:var(--text-2)"></div>
+    </div>
+    <div class="chart-card" style="margin-top:16px">
+      <div class="chart-header"><div><div class="chart-title">Institution × Date Heatmap (Top 40)</div><div class="chart-sub">By employee count</div></div></div>
+      <div class="heatmap-wrap" style="max-height:480px;overflow-y:auto"><table class="hm-table" id="heatmapInst"></table></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TAB: REPORTS & EXPORT ══ -->
+<div class="tab-panel" id="tab-reports">
+  <div id="rptEmpty" class="empty-state"><span class="eicon">📋</span><h3>No Data</h3><p>Upload data first.</p></div>
+  <div id="rptContent" style="display:none">
+
+    <!-- SECTION 1: DISTRICT SUMMARY REPORT -->
+    <div class="report-section">
+      <div class="report-section-head">
+        <h3>🗺️ District-wise Summary Report</h3>
+        <span style="font-size:11px;opacity:.8">Single summary table — all districts | Click district row to drill down</span>
+      </div>
+      <div class="report-section-body">
+        <div class="report-controls" style="margin-bottom:16px">
+          <div class="rg"><label>Period</label><select id="rptDistrictDate"><option value="all">All Dates</option></select></div>
+          <div class="rg"><label>Sort By</label>
+            <select id="rptDistrictSort" onchange="renderDistrictReport()">
+              <option value="pct_desc">Present % ↓ (Best First)</option>
+              <option value="pct_asc">Present % ↑ (Worst First)</option>
+              <option value="name_asc">District Name A→Z</option>
+              <option value="absent_desc">Absent Count ↓</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.4px">Export</label>
+            <div class="export-btns">
+              <button class="export-btn jpg" onclick="exportDistrictReport('jpg')">📷 JPG</button>
+              <button class="export-btn pdf" onclick="exportDistrictReport('pdf')">📄 PDF</button>
+              <button class="export-btn csv" onclick="exportDistrictReport('csv')">📊 CSV</button>
+              <button class="export-btn xl" onclick="exportDistrictReport('xlsx')">📗 Excel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- DISTRICT REPORT PREVIEW (letterhead + table + charts) -->
+        <div class="letterhead" id="districtReportPreview">
+          <div class="lh-header">
+            <div class="lh-emblem">🏛️<br>GB</div>
+            <div class="lh-title">
+              <h2>GOVERNMENT OF GILGIT-BALTISTAN</h2>
+              <p>School Education Department — Education Management Information System (EMIS)</p>
+            </div>
+            <div style="text-align:right;font-size:11px;opacity:.85">
+              <div style="font-weight:700;font-size:14px">EMIS SEDGB</div>
+              <div>Attendance Analytics Report</div>
+            </div>
+          </div>
+          <div class="lh-meta" id="districtReportMeta"></div>
+          <!-- Charts inside report -->
+          <div style="padding:16px 20px;background:#f8fafc;border-bottom:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr;gap:16px" id="districtReportCharts">
+            <div style="background:#fff;border-radius:8px;padding:14px;border:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:700;color:var(--text-1);margin-bottom:10px">Present % by District <span style="font-size:10px;color:var(--text-2);font-weight:400">(Red dashed line = 80% target)</span></div>
+              <div style="position:relative;height:200px"><canvas id="rptChartBar"></canvas></div>
+            </div>
+            <div style="background:#fff;border-radius:8px;padding:14px;border:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:700;color:var(--text-1);margin-bottom:10px">Present vs Absent by District</div>
+              <div style="position:relative;height:200px"><canvas id="rptChartStack"></canvas></div>
+            </div>
+          </div>
+          <!-- Table -->
+          <div class="table-wrap" style="max-height:none" id="districtReportTableWrap">
+            <table id="districtReportTable" style="font-size:13px"><thead></thead><tbody></tbody><tfoot></tfoot></table>
+          </div>
+          <div class="lh-footer">
+            <span>EMIS SEDGB — School Education Department, Gilgit-Baltistan</span>
+            <span>Confidential — For Official Use Only</span>
+            <span id="districtReportFooterDate"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 2: ATTENDANCE SUMMARY REPORT -->
+    <div class="report-section">
+      <div class="report-section-head">
+        <h3>📑 Attendance Summary Report</h3>
+        <span style="font-size:11px;opacity:.8">DDO Code · Institution · Present % — clean printable report</span>
+      </div>
+      <div class="report-section-body">
+        <div class="report-controls" style="margin-bottom:16px">
+          <div class="rg"><label>Period</label><select id="rptAttDate"><option value="all">All Dates</option></select></div>
+          <div class="rg"><label>Sort</label>
+            <select id="rptAttSort">
+              <option value="desc">Attendance % ↓</option>
+              <option value="asc">Attendance % ↑</option>
+              <option value="absent_desc">Absent ↓</option>
+              <option value="name_asc">Name A→Z</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.4px">Export</label>
+            <div class="export-btns">
+              <button class="export-btn jpg" onclick="exportAttReport('jpg')">📷 JPG</button>
+              <button class="export-btn pdf" onclick="exportAttReport('pdf')">📄 PDF</button>
+              <button class="export-btn csv" onclick="exportAttReport('csv')">📊 CSV</button>
+              <button class="export-btn xl" onclick="exportAttReport('xlsx')">📗 Excel</button>
+            </div>
+          </div>
+        </div>
+        <div class="letterhead" id="attReportPreview">
+          <div class="lh-header">
+            <div class="lh-emblem">🏛️<br>GB</div>
+            <div class="lh-title">
+              <h2>GOVERNMENT OF GILGIT-BALTISTAN</h2>
+              <p>School Education Department — EMIS Attendance Summary Report</p>
+            </div>
+          </div>
+          <div class="lh-meta" id="attReportMeta"></div>
+          <div class="table-wrap" style="max-height:none">
+            <table id="attReportTable"><thead></thead><tbody></tbody><tfoot></tfoot></table>
+          </div>
+          <div class="lh-footer">
+            <span>EMIS SEDGB</span><span>Confidential — For Official Use Only</span><span id="attReportFooterDate"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 3: FULL DATA EXPORT -->
+    <div class="report-section">
+      <div class="report-section-head">
+        <h3>📦 Full Data Export</h3>
+        <span style="font-size:11px;opacity:.8">All columns — for analysis in Excel or data processing</span>
+      </div>
+      <div class="report-section-body">
+        <div class="report-controls">
+          <div class="rg"><label>Sort</label>
+            <select id="rptFullSort">
+              <option value="pct_desc">Attendance % ↓</option>
+              <option value="pct_asc">Attendance % ↑</option>
+              <option value="absent_desc">Absent ↓</option>
+              <option value="emp_desc">Employees ↓</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.4px">Export</label>
+            <div class="export-btns">
+              <button class="export-btn pdf" onclick="exportFullData('pdf')">📄 PDF</button>
+              <button class="export-btn csv" onclick="exportFullData('csv')">📊 CSV</button>
+              <button class="export-btn xl" onclick="exportFullData('xlsx')">📗 Excel</button>
+            </div>
+          </div>
+          <div style="align-self:flex-end;padding-bottom:2px;font-size:12px;color:var(--text-2)">
+            <strong id="fullDataCount">0</strong> records will be exported
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<!-- DRILL MODAL -->
+<div class="modal-overlay" id="drillModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="drillTitle">Details</h3>
+      <div style="display:flex;gap:8px;align-items:center" id="drillExportBtns"></div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="drillBody"></div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════
+// CONSTANTS
+// ══════════════════════════════════════════════════════
+const DISTRICT_MAP={AT:'Astore',GZ:'Ghizer',DM:'Diamer',HN:'Hunza',GL:'Gilgit',SD:'Skardu',SS:'Shigar',NG:'Nagar',GN:'Ghanche',RG:'Kharmang'};
+const DISTRICT_COLORS={Astore:'#1a56db',Ghizer:'#059669',Diamer:'#d97706',Hunza:'#7c3aed',Gilgit:'#0891b2',Skardu:'#dc2626',Shigar:'#db2777',Nagar:'#ea580c',Ghanche:'#65a30d',Kharmang:'#0d9488',Other:'#94a3b8'};
+const CHART_PALETTE=['#1a56db','#059669','#d97706','#7c3aed','#dc2626','#0891b2','#db2777','#ea580c','#65a30d','#0d9488'];
+const TARGET_PCT=80; // 80% benchmark
+
+// ══════════════════════════════════════════════════════
+// STATE — single source of truth
+// ══════════════════════════════════════════════════════
+let allSheetData={};  // {dateStr:[rows]}
+let filteredData=[];
+let tableData=[];
+let tablePage=1;
+let tablePageSize=25;
+let tableSort={col:null,dir:-1};
+let showTopInst=true;
+let charts={};
+let filterDebounceTimer=null;
+let currentDrillData=[];
+
+// ══════════════════════════════════════════════════════
+// CLOCK
+// ══════════════════════════════════════════════════════
+setInterval(()=>{document.getElementById('liveClock').textContent=new Date().toLocaleTimeString('en-PK',{hour:'2-digit',minute:'2-digit',second:'2-digit'});},1000);
+
+// ══════════════════════════════════════════════════════
+// ★ FIX 1: SINGLE PERSISTENT UPLOAD LISTENER
+// ══════════════════════════════════════════════════════
+document.getElementById('excelUpload').addEventListener('change',function(e){
+  const file=e.target.files[0];
+  this.value=''; // ★ FIX 3: reset so same file can be re-uploaded
+  if(!file) return;
+  if(!/\.(xlsx|xls)$/i.test(file.name)){alert('Please upload an Excel file (.xlsx or .xls)');return;}
+  processFile(file);
+});
+
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('uploadPanel').classList.remove('dragover');
+  const file=e.dataTransfer.files[0];
+  if(!file) return;
+  processFile(file);
+}
+
+function processFile(file){
+  // ★ Guard: XLSX must be loaded before we can parse
+  if(typeof XLSX==='undefined'){
+    alert('Excel library is still loading. Please wait a moment and try again.\nIf this keeps happening, refresh the page (Ctrl+F5 for a hard refresh).');
+    return;
+  }
+  // ★ Safe spinner update — guard against null if elements don't exist
+  var _btnText=document.getElementById('uploadBtnText');
+  var _spinner=document.getElementById('uploadSpinner');
+  var _btnIcon=document.getElementById('uploadBtnIcon');
+  if(_btnText) _btnText.textContent='Processing...';
+  if(_spinner) _spinner.style.display='block';
+  if(_btnIcon) _btnIcon.style.display='none';
+
+  const reader=new FileReader();
+  reader.onload=function(ev){
+    try{
+      // ★ FIX 2: Full state reset before parse
+      allSheetData={};
+      filteredData=[];
+      tableData=[];
+      destroyAllCharts();
+
+      const wb=XLSX.read(ev.target.result,{type:'array'});
+      const errors=[];
+
+      wb.SheetNames.forEach(sheetName=>{
+        try{
+          const ws=wb.Sheets[sheetName];
+          const raw=XLSX.utils.sheet_to_json(ws,{defval:null});
+          if(!raw.length) return;
+
+          const rows=raw.map(r=>{
+            const office=str(r['Office']||r['Offices']||'').trim();
+            if(!office||office==='Grand Total'||office==='Office'||office==='Offices') return null;
+            const dept=str(r['Department']||'').trim();
+            if(!dept&&!office) return null;
+
+            const total=num(r['Total Employees']||r['Total']);
+            const checkedIn=num(r['Checked In']||r['CheckedIn']);
+            const working=num(r['Working Shifts']||r['Shifts'])||total;
+            const leaves=num(r['Leaves']||r['Leave']);
+            const absentRaw=num(r['Absent']);
+            const holidays=num(r['Holidays']);
+            const progressRaw=parseFloat(r['Progress']||r['Compliance']||0)||0;
+
+            // Calculate present and absent
+            let present,absent;
+            if(checkedIn>0){
+              present=checkedIn;
+              absent=absentRaw>0?absentRaw:Math.max(0,working-checkedIn-leaves-holidays);
+            } else {
+              present=Math.max(0,working-absentRaw-leaves-holidays);
+              absent=absentRaw;
+            }
+            if(present<0) present=0;
+            if(absent<0) absent=0;
+
+            const pct=working>0?Math.min(1,Math.max(0,present/working)):Math.min(1,Math.max(0,progressRaw));
+            const absentPct=working>0?Math.min(1,Math.max(0,absent/working)):0;
+            const district=getDistrict(office);
+
+            return{office,dept,district,total,present,absent,leaves,holidays,working,pct,absentPct,
+              isSchool:/school|h\/s|h\/school|primary|middle|elementary/i.test(office)||/school/i.test(dept),date:sheetName};
+          }).filter(Boolean);
+
+          if(rows.length>0) allSheetData[sheetName]=rows;
+        } catch(err){errors.push(`Sheet "${sheetName}": ${err.message}`);}
+      });
+
+      if(Object.keys(allSheetData).length===0){
+        alert('No valid data found. Check sheet format.\n'+errors.join('\n'));
+        resetUploadBtn();
+        return;
+      }
+
+      if(errors.length) console.warn('Sheet warnings:',errors);
+      initDashboard();
+
+    } catch(err){
+      alert('Error reading file: '+err.message);
+      resetUploadBtn();
+    }
+  };
+  reader.onerror=()=>{alert('Could not read file.');resetUploadBtn();};
+  reader.readAsArrayBuffer(file);
+}
+
+function resetUploadBtn(){
+  var _btnText=document.getElementById('uploadBtnText');
+  var _spinner=document.getElementById('uploadSpinner');
+  var _btnIcon=document.getElementById('uploadBtnIcon');
+  if(_btnText) _btnText.textContent='Choose Excel File (.xlsx)';
+  if(_spinner) _spinner.style.display='none';
+  if(_btnIcon) _btnIcon.style.display='inline';
+}
+
+function num(v){return parseInt(v)||0;}
+function str(v){return v==null?'':String(v);}
+// Name-keyword fallback for institutions without standard 2-letter prefix
+var NAME_DISTRICT_RULES=[
+  {keys:['kharmang','karmang','katisho'],d:'Kharmang'},
+  {keys:['nasirabad','nasirabab','hunza','ganish','aliabad'],d:'Hunza'},
+  {keys:['navttc','gilgit'],d:'Gilgit'},
+  {keys:['astore','astor'],d:'Astore'},
+  {keys:['ghizer','gahkuch','yasin','ishkoman'],d:'Ghizer'},
+  {keys:['diamer','diamir','darel','tangir'],d:'Diamer'},
+  {keys:['skardu','shigar','khaplu'],d:'Skardu'},
+  {keys:['shigar'],d:'Shigar'},
+  {keys:['nagar'],d:'Nagar'},
+  {keys:['ghanche','ghanche','kharmang'],d:'Ghanche'},
+];
+function getDistrict(office){
+  if(!office) return 'Gilgit';
+  const pfx=office.substring(0,2).toUpperCase();
+  if(DISTRICT_MAP[pfx]) return DISTRICT_MAP[pfx];
+  // Name-based fallback — so no record ever falls into "Other"
+  var lower=office.toLowerCase();
+  for(var i=0;i<NAME_DISTRICT_RULES.length;i++){
+    var rule=NAME_DISTRICT_RULES[i];
+    for(var j=0;j<rule.keys.length;j++){
+      if(lower.indexOf(rule.keys[j])>=0) return rule.d;
+    }
+  }
+  return 'Gilgit'; // ultimate fallback — GB administrative headquarters
+}
+
+// ══════════════════════════════════════════════════════
+// INIT DASHBOARD
+// ══════════════════════════════════════════════════════
+function initDashboard(){
+  const dates=Object.keys(allSheetData).sort();
+
+  // ★ FIX: Never rebuild panel innerHTML — update permanent status row instead
+  document.getElementById('uploadPanel').style.display='none';
+  var sr=document.getElementById('uploadStatusRow');
+  sr.style.display='flex';
+  document.getElementById('uploadStatusText').innerHTML=
+    '✅ Loaded: <strong>'+dates.length+' date(s)</strong> — '+dates.join(', ');
+
+  // Populate date selects
+  const datePops=['dateSelect','dateFrom','dateTo','rptDistrictDate','rptAttDate'];
+  datePops.forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    while(el.options.length>1) el.remove(1);
+    dates.forEach(d=>el.add(new Option(d,d)));
+  });
+
+  // Populate district selects
+  const allRows=Object.values(allSheetData).flat();
+  const districts=[...new Set(allRows.map(r=>r.district))].sort();
+  ['districtFilter','explorerDistrict','trendDistrict'].forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    while(el.options.length>1) el.remove(1);
+    districts.forEach(d=>el.add(new Option(d,d)));
+  });
+
+  document.getElementById('filterBar').style.display='flex';
+  document.getElementById('dataStatus').textContent=`${dates.length} date(s) · ${allRows.length} records`;
+
+  applyFilters();
+  if(dates.length>=2){
+    document.getElementById('trendEmpty').style.display='none';
+    document.getElementById('trendContent').style.display='block';
+  }
+
+  resetUploadBtn();
+}
+
+// ══════════════════════════════════════════════════════
+// FILTERS
+// ══════════════════════════════════════════════════════
+function debounceFilter(){
+  clearTimeout(filterDebounceTimer);
+  filterDebounceTimer=setTimeout(applyFilters,300);
+}
+
+function applyFilters(){
+  const dateVal=document.getElementById('dateSelect').value;
+  const dateFrom=document.getElementById('dateFrom').value;
+  const dateTo=document.getElementById('dateTo').value;
+  const districtVal=document.getElementById('districtFilter').value;
+  const typeVal=document.getElementById('typeFilter').value;
+  const searchVal=document.getElementById('globalSearch').value.toLowerCase().trim();
+  const dates=Object.keys(allSheetData).sort();
+
+  let data=[];
+
+  if(dateFrom&&dateTo&&dateFrom<=dateTo){
+    // Date range: aggregate by institution
+    const inRange=dates.filter(d=>d>=dateFrom&&d<=dateTo);
+    const map={};
+    inRange.forEach(d=>(allSheetData[d]||[]).forEach(r=>{
+      const k=r.office;
+      if(!map[k]) map[k]={...r,total:0,present:0,absent:0,leaves:0,holidays:0,working:0};
+      map[k].total+=r.total;map[k].present+=r.present;map[k].absent+=r.absent;
+      map[k].leaves+=r.leaves;map[k].holidays+=r.holidays;map[k].working+=r.working;
+    }));
+    data=Object.values(map).map(r=>{
+      r.pct=r.working>0?r.present/r.working:0;
+      r.absentPct=r.working>0?r.absent/r.working:0;
+      return r;
+    });
+  } else if(dateVal==='all'){
+    if(dates.length===1){
+      data=allSheetData[dates[0]]||[];
+    } else {
+      // Aggregate all dates
+      const map={};
+      Object.values(allSheetData).flat().forEach(r=>{
+        const k=r.office;
+        if(!map[k]) map[k]={...r,total:0,present:0,absent:0,leaves:0,holidays:0,working:0};
+        map[k].total+=r.total;map[k].present+=r.present;map[k].absent+=r.absent;
+        map[k].leaves+=r.leaves;map[k].holidays+=r.holidays;map[k].working+=r.working;
+      });
+      data=Object.values(map).map(r=>{
+        r.pct=r.working>0?r.present/r.working:0;
+        r.absentPct=r.working>0?r.absent/r.working:0;
+        return r;
+      });
+    }
+  } else {
+    data=allSheetData[dateVal]||[];
+  }
+
+  if(districtVal!=='all') data=data.filter(r=>r.district===districtVal);
+  if(typeVal==='school') data=data.filter(r=>r.isSchool);
+  else if(typeVal==='office') data=data.filter(r=>!r.isSchool);
+  if(searchVal) data=data.filter(r=>r.office.toLowerCase().includes(searchVal)||r.district.toLowerCase().includes(searchVal));
+
+  filteredData=[...data];
+  tableData=[...data];
+  tablePage=1;
+
+  renderOverview();
+  renderDistrictTab();
+  renderExplorer();
+  renderHeatmap();
+  renderDistrictReport();
+  renderAttReport();
+  document.getElementById('fullDataCount').textContent=filteredData.length;
+}
+
+function resetFilters(){
+  ['dateSelect','dateFrom','dateTo','districtFilter','typeFilter'].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.value=el.options[0].value;
+  });
+  document.getElementById('globalSearch').value='';
+  applyFilters();
+}
+
+// ══════════════════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════════════════
+function fmt(n){return(n||0).toLocaleString();}
+function pctStr(p){return(p*100).toFixed(1)+'%';}
+function nowStr(){return new Date().toLocaleString('en-PK',{dateStyle:'long',timeStyle:'medium'});}
+function nowFileStr(){const n=new Date();return`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}_${String(n.getHours()).padStart(2,'0')}h${String(n.getMinutes()).padStart(2,'0')}m`;}
+function getPeriodLabel(){
+  const dv=document.getElementById('dateSelect')?.value;
+  const df=document.getElementById('dateFrom')?.value;
+  const dt=document.getElementById('dateTo')?.value;
+  if(df&&dt&&df<=dt) return `${df} to ${dt}`;
+  if(dv&&dv!=='all') return dv;
+  const dates=Object.keys(allSheetData).sort();
+  return dates.length===1?dates[0]:`All Dates (${dates[0]} — ${dates[dates.length-1]})`;
+}
+
+function pctColor(p){
+  if(p>=0.9) return '#059669';
+  if(p>=0.8) return '#1a56db';
+  if(p>=0.7) return '#d97706';
+  if(p>0) return '#dc2626';
+  return '#7f1d1d';
+}
+function pctBadge(p){
+  const s=pctStr(p);
+  if(p>=0.9) return `<span class="badge badge-success">${s}</span>`;
+  if(p>=0.8) return `<span class="badge badge-blue">${s}</span>`;
+  if(p>=0.7) return `<span class="badge badge-warning">${s}</span>`;
+  return `<span class="badge badge-danger">${s}</span>`;
+}
+function pctBar(p){
+  const col=pctColor(p);
+  return `<div class="pct-bar"><div class="pct-track"><div class="pct-fill" style="width:${Math.min(p*100,100).toFixed(1)}%;background:${col}"></div></div><span style="font-size:11px;min-width:40px;text-align:right">${pctStr(p)}</span></div>`;
+}
+function trafficLight(p){
+  let dot,label;
+  if(p>=0.8){dot='#059669';label='On Target';}
+  else if(p>=0.7){dot='#d97706';label='Needs Attention';}
+  else{dot='#dc2626';label='Critical';}
+  return `<span class="tl"><span class="tl-dot" style="background:${dot}"></span>${label}</span>`;
+}
+
+// ★ FIX 4: Replace canvas before creating chart to avoid "already in use" error
+function destroyChart(id){
+  if(charts[id]){charts[id].destroy();delete charts[id];}
+  const old=document.getElementById(id);
+  if(old){const fresh=document.createElement('canvas');fresh.id=id;old.parentNode.replaceChild(fresh,old);}
+}
+function destroyAllCharts(){Object.keys(charts).forEach(destroyChart);}
+
+function getDistrictAgg(data){
+  const m={};
+  data.forEach(r=>{
+    if(!m[r.district]) m[r.district]={district:r.district,total:0,present:0,absent:0,leaves:0,working:0,count:0};
+    m[r.district].total+=r.total;m[r.district].present+=r.present;m[r.district].absent+=r.absent;
+    m[r.district].leaves+=r.leaves;m[r.district].working+=r.working;m[r.district].count++;
+  });
+  return Object.values(m).map(d=>{
+    d.pct=d.working>0?d.present/d.working:0;
+    d.absentPct=d.working>0?d.absent/d.working:0;
+    return d;
+  }).sort((a,b)=>b.pct-a.pct);
+}
+
+function exportChartImg(canvasId,name){
+  const c=document.getElementById(canvasId);
+  if(!c) return;
+  const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=`EMIS_SEDGB_${name}_${nowFileStr()}.png`;a.click();
+}
+
+// ══════════════════════════════════════════════════════
+// OVERVIEW
+// ══════════════════════════════════════════════════════
+function renderOverview(){
+  if(!filteredData.length) return;
+  document.getElementById('ovEmpty').style.display='none';
+  document.getElementById('ovContent').style.display='block';
+
+  const d=filteredData;
+  const totW=d.reduce((s,r)=>s+r.working,0);
+  const totP=d.reduce((s,r)=>s+r.present,0);
+  const totA=d.reduce((s,r)=>s+r.absent,0);
+  const totL=d.reduce((s,r)=>s+r.leaves,0);
+  const totE=d.reduce((s,r)=>s+r.total,0);
+  const oPct=totW>0?totP/totW:0;
+
+  document.getElementById('b-inst').textContent=fmt(d.length);
+  document.getElementById('b-emp').textContent=fmt(totE);
+  document.getElementById('b-pre').textContent=fmt(totP);
+  document.getElementById('b-abs').textContent=fmt(totA);
+  document.getElementById('b-lv').textContent=fmt(totL);
+  document.getElementById('b-pct').textContent=pctStr(oPct);
+  document.getElementById('b-dates').textContent=Object.keys(allSheetData).length;
+
+  const full100=d.filter(r=>r.pct>=1).length;
+  const zero=d.filter(r=>r.pct===0).length;
+  const hi=d.filter(r=>r.pct>=0.8).length;
+  const kpis=[
+    {label:'Overall Attendance',value:pctStr(oPct),sub:`${pctStr(1-(totW>0?totA/totW:0))} effective rate`,color:'blue'},
+    {label:'Total Institutions',value:fmt(d.length),sub:`${d.filter(r=>r.isSchool).length} schools · ${d.filter(r=>!r.isSchool).length} offices`,color:'teal'},
+    {label:'Total Employees',value:fmt(totE),sub:'Across all institutions',color:'blue'},
+    {label:'Present Today',value:fmt(totP),sub:`Avg ${(totP/Math.max(d.length,1)).toFixed(1)}/institution`,color:'green'},
+    {label:'Total Absent',value:fmt(totA),sub:pctStr(totW>0?totA/totW:0)+' of workforce',color:'red'},
+    {label:'On Leave',value:fmt(totL),sub:pctStr(totW>0?totL/totW:0)+' of workforce',color:'orange'},
+    {label:'At/Above 80% Target',value:hi,sub:`${((hi/d.length)*100).toFixed(0)}% of institutions`,color:'green'},
+    {label:'Full Compliance (100%)',value:full100,sub:`${((full100/d.length)*100).toFixed(0)}% of institutions`,color:'teal'},
+    {label:'Zero Attendance',value:zero,sub:`${((zero/d.length)*100).toFixed(0)}% — critical`,color:'red'},
+    {label:'Districts Active',value:[...new Set(d.map(r=>r.district))].length,sub:'Out of 10 districts',color:'purple'},
+  ];
+  document.getElementById('kpiGrid').innerHTML=kpis.map((k,i)=>`
+    <div class="kpi-card ${k.color} fade-in" style="animation-delay:${i*.04}s" onclick="showKpiDrill('${k.label}')">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>`).join('');
+
+  renderDistrictChart();
+  renderDonutChart();
+  renderTopChart();
+  renderEmpChart();
+  renderMainTable();
+}
+
+function renderDistrictChart(){
+  destroyChart('chartDistrict');
+  const agg=getDistrictAgg(filteredData);
+  const ctx=document.getElementById('chartDistrict').getContext('2d');
+  charts['chartDistrict']=new Chart(ctx,{
+    type:'bar',
+    data:{labels:agg.map(d=>d.district),datasets:[
+      {label:'Attendance %',data:agg.map(d=>+(d.pct*100).toFixed(1)),backgroundColor:agg.map(d=>DISTRICT_COLORS[d.district]||'#888'),borderRadius:6},
+      {label:'Absence %',data:agg.map(d=>+(d.absentPct*100).toFixed(1)),backgroundColor:agg.map(d=>(DISTRICT_COLORS[d.district]||'#888')+'55'),borderRadius:6}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      onClick:(e,els)=>{if(els.length) showDistrictDrill(agg[els[0].index].district);},
+      plugins:{legend:{position:'top'},annotation:{},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y}%`}}},
+      scales:{y:{beginAtZero:true,max:100,ticks:{callback:v=>v+'%'},grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}
+    }
+  });
+}
+
+function renderDonutChart(){
+  destroyChart('chartDonut');
+  const d=filteredData;
+  const totW=d.reduce((s,r)=>s+r.working,0);
+  const p=d.reduce((s,r)=>s+r.present,0);
+  const a=d.reduce((s,r)=>s+r.absent,0);
+  const l=d.reduce((s,r)=>s+r.leaves,0);
+  const h=d.reduce((s,r)=>s+r.holidays,0);
+  const ctx=document.getElementById('chartDonut').getContext('2d');
+  charts['chartDonut']=new Chart(ctx,{
+    type:'doughnut',
+    data:{labels:['Present','Absent','Leave','Holiday'],datasets:[{data:[p,a,l,h],backgroundColor:['#059669','#dc2626','#d97706','#0891b2'],borderWidth:2,hoverOffset:8}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
+      plugins:{legend:{position:'right'},tooltip:{callbacks:{label:c=>`${c.label}: ${fmt(c.parsed)} (${totW>0?pctStr(c.parsed/totW):'—'})`}}}
+    }
+  });
+}
+
+function renderTopChart(){
+  destroyChart('chartTop');
+  let sorted=[...filteredData].sort((a,b)=>showTopInst?b.pct-a.pct:a.pct-b.pct).slice(0,15);
+  document.getElementById('topChartTitle').textContent=showTopInst?'Top 15 Institutions':'Bottom 15 Institutions';
+  const ctx=document.getElementById('chartTop').getContext('2d');
+  charts['chartTop']=new Chart(ctx,{
+    type:'bar',
+    data:{labels:sorted.map(r=>r.office.replace(/^[A-Z]{2,3}\d+\s/,'')),
+      datasets:[{label:'Attendance %',data:sorted.map(r=>+(r.pct*100).toFixed(1)),backgroundColor:sorted.map(r=>pctColor(r.pct)),borderRadius:4}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      onClick:(e,els)=>{if(els.length) showInstDrill(sorted[els[0].index]);},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`Attendance: ${c.parsed.x}%`}}},
+      scales:{x:{beginAtZero:true,max:100,ticks:{callback:v=>v+'%'},grid:{color:'#f1f5f9'}},y:{ticks:{font:{size:10},color:'#475569'}}}
+    }
+  });
+}
+function toggleTopBottom(){showTopInst=!showTopInst;renderTopChart();}
+
+function renderEmpChart(){
+  destroyChart('chartEmp');
+  const agg=getDistrictAgg(filteredData).sort((a,b)=>b.total-a.total);
+  const ctx=document.getElementById('chartEmp').getContext('2d');
+  charts['chartEmp']=new Chart(ctx,{
+    type:'pie',
+    data:{labels:agg.map(d=>d.district),datasets:[{data:agg.map(d=>d.total),backgroundColor:agg.map(d=>DISTRICT_COLORS[d.district]||'#888'),borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'right'},tooltip:{callbacks:{label:c=>`${c.label}: ${fmt(c.parsed)} employees`}}}
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════
+// MAIN TABLE
+// ══════════════════════════════════════════════════════
+function renderMainTable(){
+  const thead=document.querySelector('#mainTable thead');
+  const tbody=document.querySelector('#mainTable tbody');
+  const tfoot=document.querySelector('#mainTable tfoot');
+
+  const cols=[
+    {key:'idx',label:'#'},
+    {key:'district',label:'District'},
+    {key:'office',label:'Institution'},
+    {key:'total',label:'Total Emp'},
+    {key:'present',label:'Present'},
+    {key:'absent',label:'Absent'},
+    {key:'leaves',label:'Leaves'},
+    {key:'holidays',label:'Holidays'},
+    {key:'pct',label:'Attendance %'},
+    {key:'absentPct',label:'Absent %'},
+  ];
+
+  thead.innerHTML=`<tr>${cols.map(c=>`<th onclick="sortMainTable('${c.key}')">${c.label}</th>`).join('')}<th>Detail</th></tr>`;
+
+  let data=[...tableData];
+  const s=document.getElementById('tableSearch').value.toLowerCase();
+  if(s) data=data.filter(r=>r.office.toLowerCase().includes(s)||r.district.toLowerCase().includes(s));
+
+  if(tableSort.col&&tableSort.col!=='idx'){
+    data.sort((a,b)=>{
+      const av=a[tableSort.col],bv=b[tableSort.col];
+      return tableSort.dir*(typeof av==='string'?av.localeCompare(bv):av-bv);
+    });
+  }
+
+  const start=(tablePage-1)*tablePageSize;
+  const page=data.slice(start,start+tablePageSize);
+
+  // ★ FIX 5: Use data-index on button instead of inline object serialization
+  tbody.innerHTML=page.map((r,i)=>{
+    const realIdx=filteredData.findIndex(x=>x.office===r.office&&x.date===r.date);
+    return `<tr>
+      <td>${start+i+1}</td>
+      <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${DISTRICT_COLORS[r.district]||'#888'};margin-right:6px"></span>${r.district}</td>
+      <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.office}">${r.office}</td>
+      <td>${fmt(r.total)}</td>
+      <td>${fmt(r.present)}</td>
+      <td style="color:${r.absent>0?'#dc2626':'inherit'};font-weight:${r.absent>0?700:400}">${fmt(r.absent)}</td>
+      <td>${fmt(r.leaves)}</td>
+      <td>${fmt(r.holidays)}</td>
+      <td>${pctBar(r.pct)}</td>
+      <td>${pctBadge(r.absentPct)}</td>
+      <td><button class="btn btn-ghost btn-sm" data-idx="${realIdx}" onclick="showInstDrillByIdx(this)">View</button></td>
+    </tr>`;
+  }).join('');
+
+  const totW=data.reduce((s,r)=>s+r.working,0);
+  const totP=data.reduce((s,r)=>s+r.present,0);
+  tfoot.innerHTML=`<tr>
+    <td colspan="3">TOTAL — ${data.length} institutions</td>
+    <td>${fmt(data.reduce((s,r)=>s+r.total,0))}</td>
+    <td>${fmt(totP)}</td>
+    <td>${fmt(data.reduce((s,r)=>s+r.absent,0))}</td>
+    <td>${fmt(data.reduce((s,r)=>s+r.leaves,0))}</td>
+    <td>${fmt(data.reduce((s,r)=>s+r.holidays,0))}</td>
+    <td>${pctBar(totW>0?totP/totW:0)}</td>
+    <td>${pctBadge(totW>0?data.reduce((s,r)=>s+r.absent,0)/totW:0)}</td>
+    <td></td>
+  </tr>`;
+
+  renderPagination(data.length);
+}
+
+function showInstDrillByIdx(btn){
+  const idx=parseInt(btn.getAttribute('data-idx'));
+  if(idx>=0&&idx<filteredData.length) showInstDrill(filteredData[idx]);
+}
+function sortMainTable(col){
+  if(tableSort.col===col) tableSort.dir*=-1;
+  else{tableSort.col=col;tableSort.dir=-1;}
+  tablePage=1;renderMainTable();
+}
+function filterMainTable(){tablePage=1;renderMainTable();}
+function changePageSize(){tablePageSize=parseInt(document.getElementById('tablePageSize').value);tablePage=1;renderMainTable();}
+
+function renderPagination(total){
+  const pages=Math.ceil(total/tablePageSize);
+  const pg=document.getElementById('mainPagination');
+  if(pages<=1){pg.innerHTML='';return;}
+  let h=`<span class="page-info">${(tablePage-1)*tablePageSize+1}–${Math.min(tablePage*tablePageSize,total)} of ${total}</span>`;
+  h+=`<button class="page-btn" onclick="gotoPage(1)">«</button>`;
+  h+=`<button class="page-btn" onclick="gotoPage(${Math.max(1,tablePage-1)})">‹</button>`;
+  const s=Math.max(1,tablePage-2),e=Math.min(pages,tablePage+2);
+  for(let p=s;p<=e;p++) h+=`<button class="page-btn${p===tablePage?' active':''}" onclick="gotoPage(${p})">${p}</button>`;
+  h+=`<button class="page-btn" onclick="gotoPage(${Math.min(pages,tablePage+1)})">›</button>`;
+  h+=`<button class="page-btn" onclick="gotoPage(${pages})">»</button>`;
+  pg.innerHTML=h;
+}
+function gotoPage(p){tablePage=p;renderMainTable();}
+
+// ══════════════════════════════════════════════════════
+// DISTRICTS TAB
+// ══════════════════════════════════════════════════════
+function renderDistrictTab(){
+  if(!filteredData.length) return;
+  document.getElementById('distEmpty').style.display='none';
+  document.getElementById('distContent').style.display='block';
+  const agg=getDistrictAgg(filteredData);
+
+  // ── Chart 1: Multi-metric grouped bar (unchanged) ──
+  destroyChart('chartDistrictBar');
+  const ctx=document.getElementById('chartDistrictBar').getContext('2d');
+  charts['chartDistrictBar']=new Chart(ctx,{type:'bar',
+    data:{labels:agg.map(d=>d.district),datasets:[
+      {label:'Total',data:agg.map(d=>d.total),backgroundColor:'#dbeafe',borderRadius:4},
+      {label:'Present',data:agg.map(d=>d.present),backgroundColor:'#059669',borderRadius:4},
+      {label:'Absent',data:agg.map(d=>d.absent),backgroundColor:'#dc2626',borderRadius:4},
+      {label:'Leave',data:agg.map(d=>d.leaves),backgroundColor:'#d97706',borderRadius:4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},
+      scales:{x:{grid:{display:false}},y:{beginAtZero:true,grid:{color:'#f1f5f9'}}}}
+  });
+
+  // ── Chart 2: Presence Rate horizontal bar — replaces radar ──
+  destroyChart('chartPresenceBar');
+  const aggByPct=[...agg].sort((a,b)=>b.pct-a.pct); // best first
+  const ctxPB=document.getElementById('chartPresenceBar').getContext('2d');
+  charts['chartPresenceBar']=new Chart(ctxPB,{type:'bar',
+    data:{labels:aggByPct.map(d=>d.district),datasets:[
+      {label:'Presence %',data:aggByPct.map(d=>+(d.pct*100).toFixed(1)),
+       backgroundColor:aggByPct.map(d=>d.pct>=0.8?'#059669':d.pct>=0.7?'#d97706':'#dc2626'),
+       borderRadius:6,barThickness:24},
+      {label:'80% Target',data:aggByPct.map(()=>80),type:'line',
+       borderColor:'#dc2626',borderDash:[7,4],borderWidth:2,pointRadius:0,fill:false}
+    ]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'top'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.x}%`}}},
+      scales:{x:{beginAtZero:true,max:100,ticks:{callback:v=>v+'%'},grid:{color:'#f1f5f9'}},
+              y:{grid:{display:false},ticks:{font:{size:12},color:'#1e3a5f',fontWeight:'bold'}}}}
+  });
+
+  // ── Chart 3: Absence Rate bar (unchanged, kept separate as confirmed) ──
+  destroyChart('chartAbsence');
+  const ctxA=document.getElementById('chartAbsence').getContext('2d');
+  charts['chartAbsence']=new Chart(ctxA,{type:'bar',
+    data:{labels:agg.map(d=>d.district),datasets:[{label:'Absence %',
+      data:agg.map(d=>+(d.absentPct*100).toFixed(1)),
+      backgroundColor:agg.map(d=>d.absentPct>0.3?'#dc2626':d.absentPct>0.15?'#d97706':'#059669'),borderRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`Absence: ${c.parsed.y}%`}}},
+      scales:{y:{beginAtZero:true,ticks:{callback:v=>v+'%'},grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}}
+  });
+
+  // ── District Summary Table with hover drill-down ──
+  const dt=document.getElementById('districtTable');
+  dt.querySelector('thead').innerHTML=`<tr>
+    <th>#</th><th>District</th><th>Institutions</th>
+    <th>Total Employees</th><th>Present</th><th>Absent</th>
+    <th>Attendance %</th><th>Absent %</th><th>Status</th>
+  </tr>`;
+  dt.querySelector('tbody').innerHTML=agg.map((d,i)=>`
+    <tr class="dist-row" title="Click to see all institutions in ${d.district}"
+        onclick="showDistrictDrill('${d.district}')"
+        style="cursor:pointer;${i%2!==0?'background:#f8fafc':''}">
+      <td>${i+1}</td>
+      <td>
+        <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${DISTRICT_COLORS[d.district]||'#888'};margin-right:7px;vertical-align:middle"></span>
+        <strong>${d.district}</strong>
+      </td>
+      <td>${d.count}</td>
+      <td>${fmt(d.total)}</td>
+      <td>${fmt(d.present)}</td>
+      <td style="color:#dc2626;font-weight:700">${fmt(d.absent)}</td>
+      <td>${pctBar(d.pct)}</td>
+      <td>${pctBadge(d.absentPct)}</td>
+      <td>${trafficLight(d.pct)}</td>
+    </tr>`).join('');
+  const tA={
+    total:agg.reduce((s,d)=>s+d.total,0),present:agg.reduce((s,d)=>s+d.present,0),
+    absent:agg.reduce((s,d)=>s+d.absent,0),leaves:agg.reduce((s,d)=>s+d.leaves,0),
+    working:agg.reduce((s,d)=>s+d.working,0)
+  };
+  dt.querySelector('tfoot').innerHTML=`<tr>
+    <td colspan="2"><strong>Grand Total (GB)</strong></td>
+    <td>${agg.length} districts</td>
+    <td><strong>${fmt(tA.total)}</strong></td>
+    <td><strong>${fmt(tA.present)}</strong></td>
+    <td style="color:#dc2626"><strong>${fmt(tA.absent)}</strong></td>
+    <td><strong>${pctBar(tA.working>0?tA.present/tA.working:0)}</strong></td>
+    <td><strong>${pctBadge(tA.working>0?tA.absent/tA.working:0)}</strong></td>
+    <td><strong>${trafficLight(tA.working>0?tA.present/tA.working:0)}</strong></td>
+  </tr>`;
+}
+
+// ══════════════════════════════════════════════════════
+// EXPLORER
+// ══════════════════════════════════════════════════════
+function renderExplorer(){
+  if(!Object.keys(allSheetData).length) return;
+  document.getElementById('expEmpty').style.display='none';
+  document.getElementById('expContent').style.display='block';
+  const dv=document.getElementById('explorerDistrict').value;
+  const tv=document.getElementById('explorerType').value;
+  const sv=document.getElementById('explorerSort').value;
+  const se=document.getElementById('explorerSearch').value.toLowerCase();
+  // ★ FIX 10: Explorer uses its own full data scope
+  let data=Object.values(allSheetData).flat();
+  // Deduplicate by office (use latest)
+  const seen={};data.forEach(r=>{seen[r.office]=r;});data=Object.values(seen);
+  if(dv!=='all') data=data.filter(r=>r.district===dv);
+  if(tv==='school') data=data.filter(r=>r.isSchool);
+  else if(tv==='office') data=data.filter(r=>!r.isSchool);
+  if(se) data=data.filter(r=>r.office.toLowerCase().includes(se));
+  if(sv==='pct_desc') data.sort((a,b)=>b.pct-a.pct);
+  else if(sv==='pct_asc') data.sort((a,b)=>a.pct-b.pct);
+  else if(sv==='absent_desc') data.sort((a,b)=>b.absent-a.absent);
+  else data.sort((a,b)=>a.office.localeCompare(b.office));
+
+  document.getElementById('explorerGrid').innerHTML=data.map(r=>`
+    <div class="explorer-card" onclick='showInstDrill(${JSON.stringify({office:r.office,district:r.district,isSchool:r.isSchool,total:r.total,present:r.present,absent:r.absent,leaves:r.leaves,holidays:r.holidays,working:r.working,pct:r.pct,absentPct:r.absentPct,date:r.date})})'>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">
+        <span style="font-size:10px;background:${DISTRICT_COLORS[r.district]||'#888'}22;color:${DISTRICT_COLORS[r.district]||'#888'};padding:2px 7px;border-radius:20px;font-weight:700">${r.district}</span>
+        ${pctBadge(r.pct)}
+      </div>
+      <div class="explorer-name">${r.office.replace(/^[A-Z]{2,3}\d+\s/,'')}</div>
+      <div class="explorer-meta"><span>👥${fmt(r.total)}</span><span>✅${fmt(r.present)}</span><span>❌${fmt(r.absent)}</span><span>${r.isSchool?'🏫':'🏢'}</span></div>
+      <div class="explorer-bar"><div class="explorer-bar-fill" style="width:${(r.pct*100).toFixed(1)}%;background:${pctColor(r.pct)}"></div></div>
+    </div>`).join('')||'<div class="empty-state" style="padding:40px"><span class="eicon">🔍</span><h3>No matches</h3></div>';
+}
+
+// ══════════════════════════════════════════════════════
+// TRENDS
+// ══════════════════════════════════════════════════════
+function renderTrends(){
+  const dates=Object.keys(allSheetData).sort();
+  if(dates.length<2) return;
+  document.getElementById('trendEmpty').style.display='none';
+  document.getElementById('trendContent').style.display='block';
+  const grp=document.getElementById('trendGroup').value;
+  const dv=document.getElementById('trendDistrict').value;
+
+  const daily=dates.map(d=>{
+    let rows=allSheetData[d]||[];
+    if(dv!=='all') rows=rows.filter(r=>r.district===dv);
+    const w=rows.reduce((s,r)=>s+r.working,0);
+    const p=rows.reduce((s,r)=>s+r.present,0);
+    const a=rows.reduce((s,r)=>s+r.absent,0);
+    return{date:d,pct:w>0?p/w:0,present:p,absent:a,working:w,count:rows.length};
+  });
+
+  let series=daily;
+  if(grp==='week'){
+    const m={};
+    daily.forEach(d=>{const pts=d.date.split('-');const wk=`Wk${Math.ceil(parseInt(pts[0])/7)} ${pts[2]}`;
+      if(!m[wk])m[wk]={...d,cnt:0};m[wk].present+=d.present;m[wk].absent+=d.absent;m[wk].working+=d.working;m[wk].cnt++;});
+    series=Object.entries(m).map(([k,v])=>({...v,date:k,pct:v.working>0?v.present/v.working:0}));
+  } else if(grp==='month'){
+    const m={};
+    daily.forEach(d=>{const pts=d.date.split('-');const mo=`${pts[1]}-${pts[2]}`;
+      if(!m[mo])m[mo]={...d,cnt:0};m[mo].present+=d.present;m[mo].absent+=d.absent;m[mo].working+=d.working;m[mo].cnt++;});
+    series=Object.entries(m).map(([k,v])=>({...v,date:k,pct:v.working>0?v.present/v.working:0}));
+  }
+
+  const avg=series.reduce((s,d)=>s+d.pct,0)/series.length;
+  const mx=series.reduce((a,b)=>a.pct>b.pct?a:b,series[0]);
+  const mn=series.reduce((a,b)=>a.pct<b.pct?a:b,series[0]);
+  const chg=series.length>=2?(series[series.length-1].pct-series[series.length-2].pct)*100:0;
+
+  document.getElementById('trendStats').innerHTML=[
+    {v:pctStr(avg),l:'Avg Attendance'},{v:mx?.date||'—',l:`Best (${pctStr(mx?.pct||0)})`},
+    {v:mn?.date||'—',l:`Worst (${pctStr(mn?.pct||0)})`},{v:(chg>=0?'+':'')+chg.toFixed(1)+'%',l:'Latest Change'},{v:series.length,l:'Periods'},
+  ].map(s=>`<div class="trend-stat"><div class="trend-stat-val" style="color:${parseFloat(s.v)<0?'#dc2626':'var(--primary)'}">${s.v}</div><div class="trend-stat-label">${s.l}</div></div>`).join('');
+
+  destroyChart('chartTrend');
+  const ctx=document.getElementById('chartTrend').getContext('2d');
+  charts['chartTrend']=new Chart(ctx,{type:'line',
+    data:{labels:series.map(d=>d.date),datasets:[
+      {label:'Attendance %',data:series.map(d=>+(d.pct*100).toFixed(1)),borderColor:'#1a56db',backgroundColor:'rgba(26,86,219,.1)',fill:true,tension:.4,pointRadius:5,pointHoverRadius:8},
+      {label:'80% Target',data:series.map(()=>TARGET_PCT),borderColor:'#dc2626',borderDash:[6,4],borderWidth:1.5,pointRadius:0,fill:false}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y}%`}}},
+      scales:{y:{beginAtZero:false,ticks:{callback:v=>v+'%'},grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}}
+  });
+
+  destroyChart('chartTrendStack');
+  const ctx2=document.getElementById('chartTrendStack').getContext('2d');
+  charts['chartTrendStack']=new Chart(ctx2,{type:'bar',
+    data:{labels:series.map(d=>d.date),datasets:[
+      {label:'Present',data:series.map(d=>d.present),backgroundColor:'#059669',borderRadius:4},
+      {label:'Absent',data:series.map(d=>d.absent),backgroundColor:'#dc2626',borderRadius:4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},
+      scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true}}}
+  });
+
+  destroyChart('chartDistrictTrend');
+  const allDistricts=[...new Set(Object.values(allSheetData).flat().map(r=>r.district))].sort();
+  const ctx3=document.getElementById('chartDistrictTrend').getContext('2d');
+  charts['chartDistrictTrend']=new Chart(ctx3,{type:'line',
+    data:{labels:dates,datasets:allDistricts.slice(0,6).map((dist,i)=>({
+      label:dist,data:dates.map(d=>{const rows=(allSheetData[d]||[]).filter(r=>r.district===dist);const w=rows.reduce((s,r)=>s+r.working,0);const p=rows.reduce((s,r)=>s+r.present,0);return+(w>0?(p/w*100).toFixed(1):0);}),
+      borderColor:CHART_PALETTE[i],tension:.4,fill:false,pointRadius:4
+    }))},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},
+      scales:{y:{beginAtZero:false,ticks:{callback:v=>v+'%'},grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}}
+  });
+
+  const tt=document.getElementById('trendTable');
+  tt.querySelector('thead').innerHTML=`<tr>${['Period','Institutions','Present','Absent','Attendance %','Δ Change'].map(h=>`<th>${h}</th>`).join('')}</tr>`;
+  tt.querySelector('tbody').innerHTML=series.map((d,i)=>{
+    const prev=i>0?series[i-1]:null;
+    const c=prev?((d.pct-prev.pct)*100).toFixed(1):null;
+    return `<tr><td><strong>${d.date}</strong></td><td>${d.count}</td><td>${fmt(d.present)}</td>
+      <td style="color:#dc2626">${fmt(d.absent)}</td><td>${pctBar(d.pct)}</td>
+      <td style="color:${c&&parseFloat(c)>=0?'#059669':'#dc2626'}">${c!==null?(parseFloat(c)>=0?'▲ +':'▼ ')+c+'%':'—'}</td></tr>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════════
+// ★ FIX 5: HEATMAP — Correct absent color (high=red, low=green)
+// ══════════════════════════════════════════════════════
+function renderHeatmap(){
+  const dates=Object.keys(allSheetData).sort();
+  if(!dates.length) return;
+  document.getElementById('hmEmpty').style.display='none';
+  document.getElementById('hmContent').style.display='block';
+
+  const metric=document.getElementById('heatmapMetric').value;
+  const allRows=Object.values(allSheetData).flat();
+  const districts=Object.keys(DISTRICT_MAP).map(k=>DISTRICT_MAP[k]).filter(d=>allRows.some(r=>r.district===d));
+
+  // Update legend
+  const legend=document.getElementById('hmLegend');
+  if(metric==='absent'){
+    legend.innerHTML=`<div style="width:120px;height:8px;background:linear-gradient(90deg,#d1fae5,#fef3c7,#fee2e2,#7f1d1d);border-radius:4px"></div><span>Low absent (good) ← → High absent (bad)</span>`;
+  } else {
+    legend.innerHTML=`<div style="width:120px;height:8px;background:linear-gradient(90deg,#fee2e2,#fef3c7,#d1fae5,#1a56db);border-radius:4px"></div><span>Low ← Attendance Rate → High</span>`;
+  }
+
+  // District×Date
+  const ht=document.getElementById('heatmapTable');
+  let html=`<tr><th>District</th>${dates.map(d=>`<th>${d}</th>`).join('')}</tr>`;
+  districts.forEach(dist=>{
+    html+=`<tr><td style="text-align:left;background:#1e3a5f;color:#fff;font-weight:700;padding:8px 12px">${dist}</td>`;
+    dates.forEach(date=>{
+      const rows=(allSheetData[date]||[]).filter(r=>r.district===dist);
+      const w=rows.reduce((s,r)=>s+r.working,0);
+      const p=rows.reduce((s,r)=>s+r.present,0);
+      const a=rows.reduce((s,r)=>s+r.absent,0);
+      let val,disp,bg,tc;
+      if(metric==='pct'){val=w>0?p/w:null;disp=val!==null?pctStr(val):'—';bg=val!==null?heatColorPct(val):'#f1f5f9';tc=val!==null&&val>0.6?'#fff':'#0f172a';}
+      else if(metric==='absent'){val=a;disp=fmt(a);bg=heatColorAbsent(a,rows.length);tc='#fff';}
+      else{val=p;disp=fmt(p);bg=heatColorPresent(p,rows.length);tc='#fff';}
+      html+=`<td style="background:${bg};color:${tc}" onclick="showHeatDrill('${dist}','${date}')">${disp}</td>`;
+    });
+    html+='</tr>';
+  });
+  ht.innerHTML=html;
+
+  // Institution×Date (top 40)
+  const topInsts=[...new Set(allRows.map(r=>r.office))].map(o=>{
+    const rs=allRows.filter(r=>r.office===o);
+    return{office:o,total:rs.reduce((s,r)=>s+r.total,0)};
+  }).sort((a,b)=>b.total-a.total).slice(0,40).map(r=>r.office);
+
+  const ht2=document.getElementById('heatmapInst');
+  let h2=`<tr><th style="min-width:180px">Institution</th>${dates.map(d=>`<th>${d}</th>`).join('')}</tr>`;
+  topInsts.forEach(inst=>{
+    h2+=`<tr><td style="text-align:left;background:#1e3a5f;color:#fff;font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 10px" title="${inst}">${inst.replace(/^[A-Z]{2}\d+\s/,'')}</td>`;
+    dates.forEach(date=>{
+      const row=(allSheetData[date]||[]).find(r=>r.office===inst);
+      const val=row?row.pct:null;
+      const bg=val===null?'#e2e8f0':heatColorPct(val);
+      const tc=val!==null&&val>0.5?'#fff':'#0f172a';
+      h2+=`<td style="background:${bg};color:${tc};font-size:11px">${val===null?'—':pctStr(val)}</td>`;
+    });
+    h2+='</tr>';
+  });
+  ht2.innerHTML=h2;
+}
+
+function heatColorPct(p){
+  // high attendance = good = blue/green
+  if(p>=0.95) return '#1a56db';
+  if(p>=0.85) return '#059669';
+  if(p>=0.70) return '#34d399';
+  if(p>=0.50) return '#d97706';
+  if(p>0) return '#dc2626';
+  return '#7f1d1d';
+}
+function heatColorAbsent(a,instCount){
+  // ★ FIX: high absent = BAD = RED; 0 absent = GOOD = GREEN
+  if(a===0) return '#059669';
+  const avg=instCount>0?a/instCount:a;
+  if(avg<=2) return '#34d399';
+  if(avg<=8) return '#fbbf24';
+  if(avg<=20) return '#f97316';
+  if(avg<=50) return '#dc2626';
+  return '#7f1d1d';
+}
+function heatColorPresent(p,instCount){
+  const avg=instCount>0?p/instCount:p;
+  if(avg>=50) return '#1a56db';
+  if(avg>=30) return '#059669';
+  if(avg>=15) return '#d97706';
+  return '#dc2626';
+}
+
+// ══════════════════════════════════════════════════════
+// REPORTS — DISTRICT SUMMARY
+// ══════════════════════════════════════════════════════
+function renderDistrictReport(){
+  if(!filteredData.length) return;
+  document.getElementById('rptEmpty').style.display='none';
+  document.getElementById('rptContent').style.display='block';
+
+  const sortVal=document.getElementById('rptDistrictSort').value;
+  let agg=getDistrictAgg(filteredData);
+
+  if(sortVal==='pct_desc') agg.sort((a,b)=>b.pct-a.pct);
+  else if(sortVal==='pct_asc') agg.sort((a,b)=>a.pct-b.pct);
+  else if(sortVal==='name_asc') agg.sort((a,b)=>a.district.localeCompare(b.district));
+  else if(sortVal==='absent_desc') agg.sort((a,b)=>b.absent-a.absent);
+
+  // Meta info
+  const period=getPeriodLabel();
+  document.getElementById('districtReportMeta').innerHTML=`
+    <div class="lh-meta-item"><span class="lh-meta-key">Report Title:</span><span class="lh-meta-val">District-wise Attendance Summary Report</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Period:</span><span class="lh-meta-val">${period}</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Generated On:</span><span class="lh-meta-val">${nowStr()}</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Prepared By:</span><span class="lh-meta-val">EMIS SEDGB</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Data Source:</span><span class="lh-meta-val">EMIS Biometric Attendance System</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Total Districts:</span><span class="lh-meta-val">${agg.length} districts | ${filteredData.length} institutions</span></div>`;
+  document.getElementById('districtReportFooterDate').textContent=`Generated: ${nowStr()}`;
+
+  // Charts inside report
+  destroyChart('rptChartBar');
+  destroyChart('rptChartStack');
+  const ctx1=document.getElementById('rptChartBar').getContext('2d');
+  charts['rptChartBar']=new Chart(ctx1,{type:'bar',
+    data:{labels:agg.map(d=>d.district),datasets:[
+      {label:'Present %',data:agg.map(d=>+(d.pct*100).toFixed(1)),backgroundColor:agg.map(d=>pctColor(d.pct)),borderRadius:5},
+      {label:'80% Target',data:agg.map(()=>TARGET_PCT),type:'line',borderColor:'#dc2626',borderDash:[5,4],borderWidth:2,pointRadius:0,fill:false}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y}%`}}},
+      scales:{y:{beginAtZero:true,max:100,ticks:{callback:v=>v+'%'},grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}}
+  });
+
+  const ctx2=document.getElementById('rptChartStack').getContext('2d');
+  charts['rptChartStack']=new Chart(ctx2,{type:'bar',
+    data:{labels:agg.map(d=>d.district),datasets:[
+      {label:'Present',data:agg.map(d=>d.present),backgroundColor:'#059669',borderRadius:4},
+      {label:'Absent',data:agg.map(d=>d.absent),backgroundColor:'#dc2626',borderRadius:4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},
+      scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,grid:{color:'#f1f5f9'}}}}
+  });
+
+  // Table
+  const tbl=document.getElementById('districtReportTable');
+  tbl.querySelector('thead').innerHTML=`<tr><th>Sr #</th><th>District</th><th>Total Employees</th><th>Present</th><th>Absent</th><th>Present %</th><th>Status</th></tr>`;
+
+  const totW=agg.reduce((s,d)=>s+d.working,0);
+  const totP=agg.reduce((s,d)=>s+d.present,0);
+  const totA=agg.reduce((s,d)=>s+d.absent,0);
+  const totE=agg.reduce((s,d)=>s+d.total,0);
+
+  tbl.querySelector('tbody').innerHTML=agg.map((d,i)=>`<tr style="cursor:pointer;${i%2===0?'':'background:#f8fafc'}" onclick="showDistrictDrill('${d.district}')">
+    <td>${i+1}</td>
+    <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${DISTRICT_COLORS[d.district]||'#888'};margin-right:8px"></span><strong>${d.district}</strong></td>
+    <td>${fmt(d.total)}</td>
+    <td>${fmt(d.present)}</td>
+    <td style="color:#dc2626;font-weight:700">${fmt(d.absent)}</td>
+    <td>${pctBar(d.pct)}</td>
+    <td>${trafficLight(d.pct)}</td>
+  </tr>`).join('');
+
+  tbl.querySelector('tfoot').innerHTML=`<tr>
+    <td colspan="2"><strong>Grand Total (GB)</strong></td>
+    <td><strong>${fmt(totE)}</strong></td>
+    <td><strong>${fmt(totP)}</strong></td>
+    <td style="color:#dc2626"><strong>${fmt(totA)}</strong></td>
+    <td><strong>${pctBar(totW>0?totP/totW:0)}</strong></td>
+    <td><strong>${trafficLight(totW>0?totP/totW:0)}</strong></td>
+  </tr>`;
+}
+
+// ══════════════════════════════════════════════════════
+// REPORTS — ATTENDANCE SUMMARY
+// ══════════════════════════════════════════════════════
+function renderAttReport(){
+  if(!filteredData.length) return;
+  const sortVal=document.getElementById('rptAttSort').value;
+  const dateVal=document.getElementById('rptAttDate').value;
+  let data=dateVal==='all'?[...filteredData]:[...(allSheetData[dateVal]||filteredData)];
+
+  if(sortVal==='desc') data.sort((a,b)=>b.pct-a.pct);
+  else if(sortVal==='asc') data.sort((a,b)=>a.pct-b.pct);
+  else if(sortVal==='absent_desc') data.sort((a,b)=>b.absent-a.absent);
+  else data.sort((a,b)=>a.office.localeCompare(b.office));
+
+  const period=dateVal==='all'?getPeriodLabel():dateVal;
+  document.getElementById('attReportMeta').innerHTML=`
+    <div class="lh-meta-item"><span class="lh-meta-key">Report Title:</span><span class="lh-meta-val">Institution Attendance Summary Report</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Period:</span><span class="lh-meta-val">${period}</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Generated On:</span><span class="lh-meta-val">${nowStr()}</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Prepared By:</span><span class="lh-meta-val">EMIS SEDGB</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Data Source:</span><span class="lh-meta-val">EMIS Biometric Attendance System</span></div>
+    <div class="lh-meta-item"><span class="lh-meta-key">Records:</span><span class="lh-meta-val">${data.length} institutions</span></div>`;
+  document.getElementById('attReportFooterDate').textContent=`Generated: ${nowStr()}`;
+
+  const tbl=document.getElementById('attReportTable');
+  tbl.querySelector('thead').innerHTML=`<tr><th>Sr #</th><th>DDO Code</th><th>Institution Name</th><th>District</th><th>Total Emp</th><th>Present</th><th>Absent</th><th>Present %</th><th>Status</th></tr>`;
+  tbl.querySelector('tbody').innerHTML=data.map((r,i)=>`<tr style="${i%2===0?'':'background:#f8fafc'}">
+    <td>${i+1}</td>
+    <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${(r.office.match(/^[A-Z]+\d+/)||['—'])[0]}</td>
+    <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.office}">${r.office}</td>
+    <td>${r.district}</td>
+    <td>${fmt(r.total)}</td>
+    <td>${fmt(r.present)}</td>
+    <td style="color:#dc2626;font-weight:700">${fmt(r.absent)}</td>
+    <td>${pctBar(r.pct)}</td>
+    <td>${trafficLight(r.pct)}</td>
+  </tr>`).join('');
+
+  const totW=data.reduce((s,r)=>s+r.working,0);
+  const totP=data.reduce((s,r)=>s+r.present,0);
+  tbl.querySelector('tfoot').innerHTML=`<tr>
+    <td colspan="4"><strong>TOTAL — ${data.length} Institutions</strong></td>
+    <td><strong>${fmt(data.reduce((s,r)=>s+r.total,0))}</strong></td>
+    <td><strong>${fmt(totP)}</strong></td>
+    <td style="color:#dc2626"><strong>${fmt(data.reduce((s,r)=>s+r.absent,0))}</strong></td>
+    <td><strong>${pctBar(totW>0?totP/totW:0)}</strong></td>
+    <td><strong>${trafficLight(totW>0?totP/totW:0)}</strong></td>
+  </tr>`;
+}
+
+// ══════════════════════════════════════════════════════
+// EXPORT FUNCTIONS
+// ══════════════════════════════════════════════════════
+async function exportDistrictReport(format){
+  const name=`District_Summary_${nowFileStr()}`;
+  if(format==='csv'){
+    const agg=getDistrictAgg(filteredData);
+    const sortVal=document.getElementById('rptDistrictSort').value;
+    if(sortVal==='pct_desc') agg.sort((a,b)=>b.pct-a.pct);
+    else if(sortVal==='pct_asc') agg.sort((a,b)=>a.pct-b.pct);
+    else if(sortVal==='name_asc') agg.sort((a,b)=>a.district.localeCompare(b.district));
+    else agg.sort((a,b)=>b.absent-a.absent);
+    const rows=[['Sr #','District','Total Employees','Present','Absent','Present %','Status'],...agg.map((d,i)=>[i+1,d.district,d.total,d.present,d.absent,(d.pct*100).toFixed(2),d.pct>=0.8?'On Target':d.pct>=0.7?'Needs Attention':'Critical'])];
+    downloadCSV(rows,`EMIS_SEDGB_${name}`);
+  } else if(format==='xlsx'){
+    const agg=getDistrictAgg(filteredData);
+    const ws_data=[
+      ['EMIS SEDGB — District-wise Attendance Summary Report'],
+      [`Period: ${getPeriodLabel()} | Generated: ${nowStr()} | Prepared By: EMIS SEDGB`],[],
+      ['Sr #','District','Total Employees','Present','Absent','Present %','Status'],
+      ...agg.map((d,i)=>[i+1,d.district,d.total,d.present,d.absent,+(d.pct*100).toFixed(2),d.pct>=0.8?'On Target':d.pct>=0.7?'Needs Attention':'Critical']),
+      [],['Grand Total (GB)','',agg.reduce((s,d)=>s+d.total,0),agg.reduce((s,d)=>s+d.present,0),agg.reduce((s,d)=>s+d.absent,0),'','']
+    ];
+    const ws=XLSX.utils.aoa_to_sheet(ws_data);
+    ws['!cols']=[{wch:6},{wch:14},{wch:18},{wch:12},{wch:12},{wch:12},{wch:16}];
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'District Summary');
+    XLSX.writeFile(wb,`EMIS_SEDGB_${name}.xlsx`);
+  } else if(format==='pdf'){
+    await exportElementAsPDF('districtReportPreview',`EMIS_SEDGB_${name}`);
+  } else if(format==='jpg'){
+    await exportElementAsJPG('districtReportPreview',`EMIS_SEDGB_${name}`);
+  }
+}
+
+async function exportAttReport(format){
+  const name=`Attendance_Summary_${nowFileStr()}`;
+  const sortVal=document.getElementById('rptAttSort').value;
+  const dateVal=document.getElementById('rptAttDate').value;
+  let data=dateVal==='all'?[...filteredData]:[...(allSheetData[dateVal]||filteredData)];
+  if(sortVal==='desc') data.sort((a,b)=>b.pct-a.pct);
+  else if(sortVal==='asc') data.sort((a,b)=>a.pct-b.pct);
+  else if(sortVal==='absent_desc') data.sort((a,b)=>b.absent-a.absent);
+  else data.sort((a,b)=>a.office.localeCompare(b.office));
+
+  if(format==='csv'){
+    const rows=[['Sr #','DDO Code','Institution Name','District','Total Employees','Present','Absent','Present %','Status'],...data.map((r,i)=>[i+1,(r.office.match(/^[A-Z]+\d+/)||['—'])[0],r.office,r.district,r.total,r.present,r.absent,(r.pct*100).toFixed(2),r.pct>=0.8?'On Target':r.pct>=0.7?'Needs Attention':'Critical'])];
+    downloadCSV(rows,`EMIS_SEDGB_${name}`);
+  } else if(format==='xlsx'){
+    const ws_data=[
+      ['EMIS SEDGB — Institution Attendance Summary Report'],
+      [`Period: ${getPeriodLabel()} | Generated: ${nowStr()} | Prepared By: EMIS SEDGB`],[],
+      ['Sr #','DDO Code','Institution Name','District','Total Employees','Present','Absent','Present %','Status'],
+      ...data.map((r,i)=>[i+1,(r.office.match(/^[A-Z]+\d+/)||['—'])[0],r.office,r.district,r.total,r.present,r.absent,+(r.pct*100).toFixed(2),r.pct>=0.8?'On Target':r.pct>=0.7?'Needs Attention':'Critical'])
+    ];
+    const ws=XLSX.utils.aoa_to_sheet(ws_data);
+    ws['!cols']=[{wch:6},{wch:14},{wch:50},{wch:12},{wch:16},{wch:10},{wch:10},{wch:12},{wch:16}];
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Attendance Summary');
+    XLSX.writeFile(wb,`EMIS_SEDGB_${name}.xlsx`);
+  } else if(format==='pdf'){
+    const totW3=data.reduce((s,r)=>s+r.working,0),totP3=data.reduce((s,r)=>s+r.present,0);
+    multiPagePDF(data,'Attendance Summary Report',
+      ['#','DDO Code','Institution Name','District','Total Emp','Present','Absent','Present %','Status'],
+      (r,i)=>[i+1,(r.office.match(/^[A-Z]+\d+/)||['—'])[0],r.office,r.district,r.total,r.present,r.absent,(r.pct*100).toFixed(1)+'%',r.pct>=0.8?'On Target':r.pct>=0.7?'Needs Attention':'Critical'],
+      ['','TOTAL — '+data.length,'',data.reduce((s,r)=>s+r.total,0),data.reduce((s,r)=>s+r.present,0),data.reduce((s,r)=>s+r.absent,0),totW3>0?((totP3/totW3)*100).toFixed(1)+'%':'—',''],
+      `EMIS_SEDGB_${name}`);
+  } else if(format==='jpg'){
+    await exportElementAsJPG('attReportPreview',`EMIS_SEDGB_${name}`);
+  }
+}
+
+async function exportFullData(format){
+  const sortVal=document.getElementById('rptFullSort').value;
+  let data=[...filteredData];
+  if(sortVal==='pct_desc') data.sort((a,b)=>b.pct-a.pct);
+  else if(sortVal==='pct_asc') data.sort((a,b)=>a.pct-b.pct);
+  else if(sortVal==='absent_desc') data.sort((a,b)=>b.absent-a.absent);
+  else data.sort((a,b)=>b.total-a.total);
+  const name=`Full_Data_Export_${nowFileStr()}`;
+
+  if(format==='csv'){
+    const rows=[['Sr #','DDO Code','Institution Name','District','Department','Total Emp','Present','Absent','Leaves','Holidays','Working','Attendance %','Absence %'],...data.map((r,i)=>[i+1,(r.office.match(/^[A-Z]+\d+/)||['—'])[0],r.office,r.district,r.dept,r.total,r.present,r.absent,r.leaves,r.holidays,r.working,(r.pct*100).toFixed(2),(r.absentPct*100).toFixed(2)])];
+    downloadCSV(rows,`EMIS_SEDGB_${name}`);
+  } else if(format==='xlsx'){
+    const ws_data=[
+      ['EMIS SEDGB — Full Data Export'],
+      [`Period: ${getPeriodLabel()} | Generated: ${nowStr()} | Prepared By: EMIS SEDGB`],[],
+      ['Sr #','DDO Code','Institution','District','Department','Total Emp','Present','Absent','Leaves','Holidays','Working Shifts','Attendance %','Absence %'],
+      ...data.map((r,i)=>[i+1,(r.office.match(/^[A-Z]+\d+/)||['—'])[0],r.office,r.district,r.dept,r.total,r.present,r.absent,r.leaves,r.holidays,r.working,+(r.pct*100).toFixed(2),+(r.absentPct*100).toFixed(2)])
+    ];
+    const ws=XLSX.utils.aoa_to_sheet(ws_data);
+    ws['!cols']=[{wch:5},{wch:14},{wch:50},{wch:12},{wch:30},{wch:10},{wch:10},{wch:10},{wch:8},{wch:10},{wch:14},{wch:14},{wch:12}];
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Full Data');
+    XLSX.writeFile(wb,`EMIS_SEDGB_${name}.xlsx`);
+  } else if(format==='pdf'){
+    const totW2=data.reduce((s,r)=>s+r.working,0),totP2=data.reduce((s,r)=>s+r.present,0);
+    multiPagePDF(data,'Full Data Export',
+      ['#','DDO Code','Institution / Office Name','District','Total','Present','Absent','Att %','Abs %'],
+      (r,i)=>[i+1,(r.office.match(/^[A-Z]+\d+/)||['—'])[0],r.office,r.district,r.total,r.present,r.absent,(r.pct*100).toFixed(1)+'%',(r.absentPct*100).toFixed(1)+'%'],
+      ['','TOTAL — '+data.length+' records','',data.reduce((s,r)=>s+r.total,0),data.reduce((s,r)=>s+r.present,0),data.reduce((s,r)=>s+r.absent,0),totW2>0?((totP2/totW2)*100).toFixed(1)+'%':'—','',''],
+      `EMIS_SEDGB_${name}`);
+  }
+}
+
+// ══════════════════════════════════════════════════════
+// EXPORT HELPERS — High Resolution JPG & PDF
+// ══════════════════════════════════════════════════════
+async function exportElementAsJPG(elementId,filename){
+  const el=document.getElementById(elementId);
+  if(!el) return;
+  // High resolution: scale 3x for print quality
+  const canvas=await html2canvas(el,{scale:3,useCORS:true,backgroundColor:'#ffffff',logging:false,allowTaint:true});
+  const url=canvas.toDataURL('image/jpeg',0.95);
+  const a=document.createElement('a');a.href=url;a.download=filename+'.jpg';a.click();
+}
+
+async function exportElementAsPDF(elementId,filename){
+  const el=document.getElementById(elementId);
+  if(!el) return;
+  const {jsPDF}=window.jspdf;
+  // Render at high resolution
+  const canvas=await html2canvas(el,{scale:2.5,useCORS:true,backgroundColor:'#ffffff',logging:false,allowTaint:true});
+  const imgData=canvas.toDataURL('image/jpeg',0.92);
+  const imgW=canvas.width;
+  const imgH=canvas.height;
+  // Dynamic page size to fit content properly
+  const pdfW=297; // A4 landscape width in mm
+  const pdfH=Math.max(210,Math.round(imgH*(pdfW/imgW)*0.264583)); // convert px to mm
+  const doc=new jsPDF({orientation:pdfH>pdfW?'portrait':'landscape',unit:'mm',format:[pdfW,pdfH+10]});
+  doc.addImage(imgData,'JPEG',0,0,pdfW,pdfH);
+  doc.save(filename+'.pdf');
+}
+
+function downloadCSV(rows,filename){
+  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=filename+'.csv';a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ══════════════════════════════════════════════════════
+// DRILL-DOWN MODALS
+// ══════════════════════════════════════════════════════
+function showModal(title,bodyHTML,exportData,exportName){
+  document.getElementById('drillTitle').textContent=title;
+  document.getElementById('drillBody').innerHTML=bodyHTML;
+  currentDrillData=exportData||[];
+  const btns=document.getElementById('drillExportBtns');
+  if(exportData&&exportData.length&&exportName){
+    btns.innerHTML=`
+      <button class="export-btn jpg" style="font-size:11px;padding:5px 10px" onclick="exportDrillJPG('${exportName}')">📷 JPG</button>
+      <button class="export-btn pdf" style="font-size:11px;padding:5px 10px" onclick="exportDrillPDF('${exportName}')">📄 PDF</button>
+      <button class="export-btn csv" style="font-size:11px;padding:5px 10px" onclick="exportDrillCSV('${exportName}')">📊 CSV</button>
+      <button class="export-btn xl" style="font-size:11px;padding:5px 10px" onclick="exportDrillXLSX('${exportName}')">📗 Excel</button>`;
+  } else btns.innerHTML='';
+  document.getElementById('drillModal').classList.add('open');
+}
+function closeModal(){document.getElementById('drillModal').classList.remove('open');currentDrillData=[];}
+document.getElementById('drillModal').addEventListener('click',function(e){if(e.target===this)closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+
+function showKpiDrill(label){
+  let rows;
+  if(label.includes('100%')||label.includes('Full')) rows=filteredData.filter(r=>r.pct>=1);
+  else if(label.includes('Zero')) rows=filteredData.filter(r=>r.pct===0);
+  else if(label.includes('80%')||label.includes('Target')) rows=filteredData.filter(r=>r.pct>=0.8);
+  else rows=filteredData.slice(0,50);
+  showModal(label,drillTableHTML(rows),rows,label.replace(/\s+/g,'_'));
+}
+
+function showDistrictDrill(district){
+  const rows=filteredData.filter(r=>r.district===district).sort((a,b)=>b.pct-a.pct);
+  showModal(`${district} — ${rows.length} Institutions`,drillTableHTML(rows),rows,`${district}_DrillDown_${nowFileStr()}`);
+}
+
+function showInstDrill(r){
+  if(!r||!r.office) return;
+  showModal(r.office,`
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px">
+      ${[['District',r.district],['Type',r.isSchool?'School':'Office/DDO'],['Total Emp',fmt(r.total)],['Present',fmt(r.present)],['Absent',fmt(r.absent)],['Leaves',fmt(r.leaves)],['Holidays',fmt(r.holidays)],['Working Shifts',fmt(r.working)],['Attendance %',pctStr(r.pct)],['Absence %',pctStr(r.absentPct)]].map(([k,v])=>`
+        <div style="background:#f8fafc;border-radius:8px;padding:12px;border:1.5px solid #e2e8f0">
+          <div style="font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px">${k}</div>
+          <div style="font-size:18px;font-weight:700;color:#0f172a">${v}</div>
+        </div>`).join('')}
+    </div>
+    <p style="font-size:12px;color:#475569;margin-bottom:6px"><strong>DDO Code:</strong> <code>${(r.office.match(/^[A-Z]+\d+/)||['—'])[0]}</code></p>
+    <p style="font-size:12px;color:#475569;margin-bottom:10px"><strong>Full Name:</strong> ${r.office}</p>
+    ${pctBar(r.pct)}
+    <p style="margin-top:8px">${trafficLight(r.pct)}</p>
+  `,[r],r.office.replace(/\s+/g,'_').substring(0,30));
+}
+
+function showHeatDrill(district,date){
+  const rows=(allSheetData[date]||[]).filter(r=>r.district===district).sort((a,b)=>b.pct-a.pct);
+  showModal(`${district} — ${date}`,drillTableHTML(rows),rows,`${district}_${date}`);
+}
+
+function drillTableHTML(rows){
+  const totW=rows.reduce((s,r)=>s+r.working,0);
+  const totP=rows.reduce((s,r)=>s+r.present,0);
+  return `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
+    <thead><tr style="background:#1e3a5f;color:#fff">${['#','Institution','Total','Present','Absent','Leaves','Attendance %','Status'].map(h=>`<th style="padding:8px 10px;text-align:left;font-size:11px;white-space:nowrap">${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r,i)=>`<tr style="background:${i%2===0?'#fff':'#f8fafc'};border-bottom:1px solid #e2e8f0">
+      <td style="padding:7px 10px">${i+1}</td>
+      <td style="padding:7px 10px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.office}">${r.office}</td>
+      <td style="padding:7px 10px">${fmt(r.total)}</td>
+      <td style="padding:7px 10px">${fmt(r.present)}</td>
+      <td style="padding:7px 10px;color:#dc2626;font-weight:700">${fmt(r.absent)}</td>
+      <td style="padding:7px 10px">${fmt(r.leaves)}</td>
+      <td style="padding:7px 10px">${pctBadge(r.pct)}</td>
+      <td style="padding:7px 10px">${trafficLight(r.pct)}</td>
+    </tr>`).join('')}</tbody>
+    <tfoot><tr style="background:#f1f5f9;font-weight:700">
+      <td colspan="2" style="padding:8px 10px">TOTAL (${rows.length} institutions)</td>
+      <td style="padding:8px 10px">${fmt(rows.reduce((s,r)=>s+r.total,0))}</td>
+      <td style="padding:8px 10px">${fmt(totP)}</td>
+      <td style="padding:8px 10px;color:#dc2626">${fmt(rows.reduce((s,r)=>s+r.absent,0))}</td>
+      <td style="padding:8px 10px">${fmt(rows.reduce((s,r)=>s+r.leaves,0))}</td>
+      <td style="padding:8px 10px">${pctBadge(totW>0?totP/totW:0)}</td>
+      <td style="padding:8px 10px">${trafficLight(totW>0?totP/totW:0)}</td>
+    </tfoot>
+  </table></div>`;
+}
+
+// Drill export helpers
+async function exportDrillJPG(name){await exportElementAsJPG('drillBody',`EMIS_SEDGB_${name}`);}
+async function exportDrillPDF(name){await exportElementAsPDF('drillBody',`EMIS_SEDGB_${name}`);}
+function exportDrillCSV(name){
+  const rows=[['#','Institution','District','Total','Present','Absent','Leaves','Attendance %','Status'],...currentDrillData.map((r,i)=>[i+1,r.office,r.district,r.total,r.present,r.absent,r.leaves,(r.pct*100).toFixed(2),r.pct>=0.8?'On Target':r.pct>=0.7?'Needs Attention':'Critical'])];
+  downloadCSV(rows,`EMIS_SEDGB_${name}`);
+}
+function exportDrillXLSX(name){
+  const ws_data=[
+    ['EMIS SEDGB — Drill-Down Report'],
+    [`Generated: ${nowStr()} | Prepared By: EMIS SEDGB`],[],
+    ['#','Institution','District','Total','Present','Absent','Leaves','Attendance %','Status'],
+    ...currentDrillData.map((r,i)=>[i+1,r.office,r.district,r.total,r.present,r.absent,r.leaves,+(r.pct*100).toFixed(2),r.pct>=0.8?'On Target':r.pct>=0.7?'Needs Attention':'Critical'])
+  ];
+  const ws=XLSX.utils.aoa_to_sheet(ws_data);
+  ws['!cols']=[{wch:5},{wch:50},{wch:12},{wch:10},{wch:10},{wch:10},{wch:8},{wch:12},{wch:16}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'DrillDown');
+  XLSX.writeFile(wb,`EMIS_SEDGB_${name}.xlsx`);
+}
+
+
+// ══════════════════════════════════════════════════════
+// DISTRICT TABLE EXPORTS (Districts Tab)
+// ══════════════════════════════════════════════════════
+async function distTableExport(format){
+  const agg=getDistrictAgg(filteredData).sort((a,b)=>b.pct-a.pct);
+  const ts=nowFileStr();
+  if(format==='jpg'){
+    const el=document.getElementById('districtTableCard');
+    if(!el){alert('Please go to the Districts tab first.');return;}
+    const canvas=await html2canvas(el,{scale:3,useCORS:true,backgroundColor:'#ffffff',logging:false});
+    const a=document.createElement('a');
+    a.href=canvas.toDataURL('image/jpeg',0.96);
+    a.download='EMIS_SEDGB_District_Summary_'+ts+'.jpg';
+    a.click();
+  } else if(format==='pdf'){
+    distTablePDF(agg,ts);
+  } else if(format==='csv'){
+    const rows=[
+      ['Sr #','District','Institutions','Total Employees','Present','Absent','Attendance %','Absent %','Status'],
+      ...agg.map((d,i)=>[i+1,d.district,d.count,d.total,d.present,d.absent,
+        (d.pct*100).toFixed(2),(d.absentPct*100).toFixed(2),
+        d.pct>=0.8?'On Target':d.pct>=0.7?'Needs Attention':'Critical']),
+      ['','Grand Total (GB)',agg.length,
+        agg.reduce((s,d)=>s+d.total,0),agg.reduce((s,d)=>s+d.present,0),
+        agg.reduce((s,d)=>s+d.absent,0),'','','']
+    ];
+    downloadCSV(rows,'EMIS_SEDGB_District_Summary_'+ts);
+  } else if(format==='xlsx'){
+    const totW=agg.reduce((s,d)=>s+d.working,0);
+    const ws_data=[
+      ['EMIS SEDGB — District-wise Attendance Summary Report'],
+      ['Period: '+getPeriodLabel()+' | Generated: '+nowStr()+' | Prepared By: EMIS SEDGB'],[],
+      ['Sr #','District','Institutions','Total Employees','Present','Absent','Attendance %','Absent %','Status'],
+      ...agg.map((d,i)=>[i+1,d.district,d.count,d.total,d.present,d.absent,
+        +(d.pct*100).toFixed(2),+(d.absentPct*100).toFixed(2),
+        d.pct>=0.8?'On Target':d.pct>=0.7?'Needs Attention':'Critical']),
+      [],
+      ['','Grand Total (GB)',agg.length,
+        agg.reduce((s,d)=>s+d.total,0),agg.reduce((s,d)=>s+d.present,0),
+        agg.reduce((s,d)=>s+d.absent,0),
+        totW>0?+((agg.reduce((s,d)=>s+d.present,0)/totW)*100).toFixed(2):0,
+        totW>0?+((agg.reduce((s,d)=>s+d.absent,0)/totW)*100).toFixed(2):0,'']
+    ];
+    const ws=XLSX.utils.aoa_to_sheet(ws_data);
+    ws['!cols']=[{wch:6},{wch:14},{wch:14},{wch:18},{wch:12},{wch:12},{wch:14},{wch:12},{wch:16}];
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,'District Summary');
+    XLSX.writeFile(wb,'EMIS_SEDGB_District_Summary_'+ts+'.xlsx');
+  }
+}
+
+function distTablePDF(agg,ts){
+  // Multi-page PDF using jsPDF AutoTable — proper pagination
+  const {jsPDF}=window.jspdf;
+  if(!jsPDF){alert('PDF library not loaded.');return;}
+  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  const pageW=doc.internal.pageSize.getWidth();
+  const pageH=doc.internal.pageSize.getHeight();
+  const period=getPeriodLabel();
+  const totW=agg.reduce((s,d)=>s+d.working,0);
+  const totP=agg.reduce((s,d)=>s+d.present,0);
+  const totA=agg.reduce((s,d)=>s+d.absent,0);
+  const totE=agg.reduce((s,d)=>s+d.total,0);
+
+  // Header block
+  doc.setFillColor(30,58,95);
+  doc.rect(0,0,pageW,22,'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(13);doc.setFont('helvetica','bold');
+  doc.text('GOVERNMENT OF GILGIT-BALTISTAN',pageW/2,8,{align:'center'});
+  doc.setFontSize(10);doc.setFont('helvetica','normal');
+  doc.text('School Education Department — Education Management Information System (EMIS SEDGB)',pageW/2,15,{align:'center'});
+
+  doc.setTextColor(30,58,95);
+  doc.setFontSize(11);doc.setFont('helvetica','bold');
+  doc.text('District-wise Attendance Summary Report',pageW/2,30,{align:'center'});
+
+  doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(70,85,105);
+  doc.text('Period: '+period,14,38);
+  doc.text('Generated: '+nowStr(),14,44);
+  doc.text('Prepared By: EMIS SEDGB  |  Data Source: EMIS Biometric Attendance System',14,50);
+  doc.setDrawColor(26,86,219);doc.setLineWidth(0.4);doc.line(14,53,pageW-14,53);
+
+  // AutoTable
+  if(doc.autoTable){
+    doc.autoTable({
+      head:[['Sr #','District','Institutions','Total Employees','Present','Absent','Attendance %','Absent %','Status']],
+      body:agg.map((d,i)=>[
+        i+1, d.district, d.count, d.total, d.present, d.absent,
+        (d.pct*100).toFixed(1)+'%', (d.absentPct*100).toFixed(1)+'%',
+        d.pct>=0.8?'On Target':d.pct>=0.7?'Needs Attention':'Critical'
+      ]),
+      foot:[['','Grand Total (GB)',agg.length,totE,totP,totA,
+        totW>0?((totP/totW)*100).toFixed(1)+'%':'—',
+        totW>0?((totA/totW)*100).toFixed(1)+'%':'—','']],
+      startY:57,
+      margin:{left:10,right:10,bottom:16},
+      styles:{fontSize:9,cellPadding:3.5,halign:'left'},
+      headStyles:{fillColor:[30,58,95],textColor:255,fontStyle:'bold',fontSize:9},
+      footStyles:{fillColor:[241,245,249],textColor:[15,23,42],fontStyle:'bold'},
+      alternateRowStyles:{fillColor:[248,250,252]},
+      columnStyles:{
+        0:{halign:'center',cellWidth:12},
+        1:{cellWidth:28},
+        2:{halign:'center',cellWidth:22},
+        3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},
+        6:{halign:'center'},7:{halign:'center'},8:{cellWidth:28}
+      },
+      didDrawPage:function(data){
+        // Running header on subsequent pages
+        if(data.pageNumber>1){
+          doc.setFillColor(30,58,95);doc.rect(0,0,pageW,10,'F');
+          doc.setTextColor(255,255,255);doc.setFontSize(8);doc.setFont('helvetica','bold');
+          doc.text('EMIS SEDGB — District-wise Attendance Summary Report',pageW/2,6.5,{align:'center'});
+        }
+        // Footer every page
+        doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(120,120,140);
+        doc.text('EMIS SEDGB | Confidential — For Official Use Only',10,pageH-4);
+        doc.text('Page '+data.pageNumber,pageW-10,pageH-4,{align:'right'});
+      }
+    });
+  } else {
+    // Fallback if autoTable not loaded
+    alert('AutoTable plugin not loaded. Try refreshing. Using image-based PDF instead.');
+    return;
+  }
+  doc.save('EMIS_SEDGB_District_Summary_'+ts+'.pdf');
+}
+
+// ══════════════════════════════════════════════════════
+// MULTI-PAGE PDF for Full Data (replaces single-page image export)
+// ══════════════════════════════════════════════════════
+function multiPagePDF(data, title, cols, rowFn, footRow, filename){
+  const {jsPDF}=window.jspdf;
+  if(!jsPDF){alert('PDF library not loaded.');return;}
+  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  const pageW=doc.internal.pageSize.getWidth();
+  const pageH=doc.internal.pageSize.getHeight();
+
+  doc.setFillColor(30,58,95);doc.rect(0,0,pageW,20,'F');
+  doc.setTextColor(255,255,255);doc.setFontSize(12);doc.setFont('helvetica','bold');
+  doc.text('GOVERNMENT OF GILGIT-BALTISTAN — EMIS SEDGB',pageW/2,8,{align:'center'});
+  doc.setFontSize(10);doc.setFont('helvetica','normal');
+  doc.text(title,pageW/2,15,{align:'center'});
+  doc.setTextColor(30,58,95);doc.setFontSize(8);
+  doc.text('Period: '+getPeriodLabel()+'  |  Generated: '+nowStr()+'  |  Prepared By: EMIS SEDGB  |  Records: '+data.length,14,25);
+  doc.setDrawColor(26,86,219);doc.setLineWidth(0.4);doc.line(14,28,pageW-14,28);
+
+  if(doc.autoTable){
+    doc.autoTable({
+      head:[cols],
+      body:data.map((r,i)=>rowFn(r,i)),
+      foot:footRow?[footRow]:undefined,
+      startY:31,
+      margin:{left:8,right:8,bottom:14},
+      styles:{fontSize:7.5,cellPadding:2.5,overflow:'ellipsize'},
+      headStyles:{fillColor:[30,58,95],textColor:255,fontStyle:'bold',fontSize:8},
+      footStyles:{fillColor:[241,245,249],fontStyle:'bold'},
+      alternateRowStyles:{fillColor:[248,250,252]},
+      didDrawPage:function(d){
+        if(d.pageNumber>1){
+          doc.setFillColor(30,58,95);doc.rect(0,0,pageW,9,'F');
+          doc.setTextColor(255,255,255);doc.setFontSize(8);doc.setFont('helvetica','bold');
+          doc.text('EMIS SEDGB — '+title,pageW/2,6,{align:'center'});
+        }
+        doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(120,120,140);
+        doc.text('EMIS SEDGB | Confidential — For Official Use Only',8,pageH-4);
+        doc.text('Page '+d.pageNumber,pageW-8,pageH-4,{align:'right'});
+      }
+    });
+  }
+  doc.save(filename+'.pdf');
+}
+
+// ══════════════════════════════════════════════════════
+// TAB NAVIGATION
+// ══════════════════════════════════════════════════════
+document.querySelectorAll('.navtab').forEach(tab=>{
+  tab.addEventListener('click',function(){
+    document.querySelectorAll('.navtab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    this.classList.add('active');
+    document.getElementById('tab-'+this.dataset.tab).classList.add('active');
+    const t=this.dataset.tab;
+    if(t==='trends') renderTrends();
+    if(t==='heatmap') renderHeatmap();
+    if(t==='reports'){renderDistrictReport();renderAttReport();}
+    if(t==='explorer') renderExplorer();
+  });
+});
+</script>
+</body>
+</html>
